@@ -18,6 +18,8 @@
     "csp:sync": "node security/generate-policy-artifacts.cjs",
     "smoke:csp": "node security/smoke-csp-header.cjs",
     "probe:navigation": "node security/probe-navigation.cjs",
+    "config:sync": "node security/generate-app-config.cjs",
+    "check:release-config": "node security/check-release-config.cjs",
     "verify:egress:selftest": "node security/verify-egress-selftest.cjs"
   },
   "private": true,

@@ -1,27 +1,34 @@
 import { Injectable } from '@angular/core';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@supabase/supabase-js';
+import {
+  createSupabaseClient,
+  resolveSupabaseConfiguration,
+  SupabaseConfiguration,
+  SUPABASE_PROJECT_URL
+} from '../config/app-config';
 
-const SUPABASE_URL = 'https://ncjdluhagxordnxroofg.supabase.co';
-const SUPABASE_KEY = 'REDACTED_SUPABASE_KEY';
-const FUNCTIONS_BASE_URL = `${SUPABASE_URL}/functions/v1`;
+const FUNCTIONS_BASE_URL = `${SUPABASE_PROJECT_URL}/functions/v1`;
 
 @Injectable({
   providedIn: 'root'
 })
 export class SupabaseService {
-  public client: SupabaseClient;
+  private cached: SupabaseClient | null = null;
 
-  constructor() {
-    // Single shared client. Auth persistence is handled by the Supabase SDK:
-    // session stored in localStorage (shared across tabs of the same browser
-    // profile), auto-refreshed, and picked up from the URL for OAuth flows.
-    this.client = createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
+  /**
+   * The shared client, built on first use from a configured publishable key.
+   * When no key is configured this throws SupabaseConfigurationError naming what
+   * is missing, instead of building a client around a placeholder key and failing
+   * later with an opaque authentication error.
+   */
+  public get client(): SupabaseClient {
+    if (!this.cached) this.cached = createSupabaseClient();
+    return this.cached;
+  }
+
+  /** Whether this build can authenticate, and why not when it cannot. */
+  public get configuration(): SupabaseConfiguration {
+    return resolveSupabaseConfiguration();
   }
 
   public functionUrl(name: string): string {

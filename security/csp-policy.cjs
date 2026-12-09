@@ -16,8 +16,12 @@
  */
 'use strict';
 
-const SUPABASE_URL = 'https://ncjdluhagxordnxroofg.supabase.co';
-const SUPABASE_REALTIME_URL = 'wss://ncjdluhagxordnxroofg.supabase.co';
+// The project URL has one home: security/app-config.cjs. The policy and the
+// application both derive it from there, so they cannot point at different
+// projects. security/check-csp-consistency.cjs fails when they drift.
+const appConfig = require('./app-config.cjs');
+const SUPABASE_URL = appConfig.SUPABASE_URL;
+const SUPABASE_REALTIME_URL = appConfig.SUPABASE_REALTIME_URL;
 
 /** Directives that close every browser transport that does not need to exist in an isolated test run. */
 const ISOLATED_DIRECTIVES = {

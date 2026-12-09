@@ -58,7 +58,7 @@ check('security/smoke-csp-header.cjs compares the shared policy',
   /require\('\.\/csp-policy\.cjs'\)/.test(smokeTest) && /csp\.headers\(mode\)/.test(smokeTest), true);
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
-for (const script of ['start:isolated', 'serve:dist', 'verify:csp', 'verify:egress', 'smoke:csp', 'csp:hash', 'csp:sync', 'probe:navigation']) {
+for (const script of ['start:isolated', 'serve:dist', 'verify:csp', 'verify:egress', 'verify:egress:selftest', 'smoke:csp', 'csp:hash', 'csp:sync', 'config:sync', 'check:release-config', 'probe:navigation']) {
   check(`package.json script ${script}`, typeof packageJson.scripts[script], 'string');
 }
 
@@ -99,6 +99,47 @@ check('src/main.testing.ts derives its expectations from the generated policy',
 const karmaSpec = fs.readFileSync(path.join(repo, 'src/app/core/testing/csp-boundary.spec.ts'), 'utf8');
 check('csp-boundary.spec.ts derives its expectations from the generated policy',
   /csp-policy\.generated\.json/.test(karmaSpec), true);
+
+// ---------------------------------------------------------------- supabase app config
+// One authoritative configuration. The URL lives in security/app-config.cjs, the
+// application reads the generated copy, the policy's connect-src is built from
+// the same constant, and a second hand-typed copy anywhere fails here. The
+// publishable key must not appear in the repository at all.
+const appConfig = require('./app-config.cjs');
+const generatedAppConfigPath = path.join(repo, 'src/app/core/config/app-config.generated.ts');
+const generatedAppConfig = fs.existsSync(generatedAppConfigPath) ? fs.readFileSync(generatedAppConfigPath, 'utf8') : '';
+check('app-config.generated.ts carries the URL from security/app-config.cjs',
+  (/export const SUPABASE_URL = '([^']*)'/.exec(generatedAppConfig) ?? [])[1] ?? '(missing)',
+  appConfig.SUPABASE_URL);
+
+const appConfigSync = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'generate-app-config.cjs'), '--check'], { encoding: 'utf8' });
+check('app-config.generated.ts is the output of security/generate-app-config.cjs', appConfigSync.status, 0);
+
+const supabaseService = fs.readFileSync(path.join(repo, 'src/app/core/services/supabase.service.ts'), 'utf8');
+check('supabase.service.ts hard-codes no project URL', /https:\/\/[a-z0-9]+\.supabase\.co/.test(supabaseService), false);
+check('supabase.service.ts hard-codes no key', /sb_publishable_|sb_secret_|REDACTED_SUPABASE_KEY/.test(supabaseService), false);
+
+const duplicatedUrl = [];
+for (const directory of ['src', 'security']) {
+  const walk = current => {
+    for (const entry of fs.readdirSync(path.join(repo, current), { withFileTypes: true })) {
+      const relative = path.join(current, entry.name);
+      if (entry.isDirectory()) { walk(relative); continue; }
+      if (!/\.(ts|js|cjs|json|html)$/.test(entry.name)) continue;
+      if (relative === 'src/app/core/config/app-config.generated.ts') continue;
+      if (relative === 'security/app-config.cjs') continue;
+      // Generated from the policy, the checker itself, and one guard spec that
+      // uses a Supabase-shaped URL as a blocked target on purpose.
+      if (relative === 'src/app/core/testing/csp-policy.generated.json') continue;
+      if (relative === 'security/check-csp-consistency.cjs') continue;
+      if (relative === 'src/app/core/testing/network-guard.spec.ts') continue;
+      const text = fs.readFileSync(path.join(repo, relative), 'utf8');
+      if (text.includes('supabase.co')) duplicatedUrl.push(relative);
+    }
+  };
+  walk(directory);
+}
+check('the Supabase URL appears only in security/app-config.cjs and its generated copy', duplicatedUrl.join(', '), '');
 
 // ---------------------------------------------------------------- report
 for (const row of rows) console.log(`${row.ok ? 'OK  ' : 'FAIL'}  ${row.label}`);
