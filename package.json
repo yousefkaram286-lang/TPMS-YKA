@@ -20,7 +20,9 @@
     "probe:navigation": "node security/probe-navigation.cjs",
     "config:sync": "node security/generate-app-config.cjs",
     "check:release-config": "node security/check-release-config.cjs",
-    "verify:egress:selftest": "node security/verify-egress-selftest.cjs"
+    "verify:egress:selftest": "node security/verify-egress-selftest.cjs",
+    "test:release-gate": "node security/check-release-config.test.cjs",
+    "verify:runtime-config": "node security/verify-runtime-config.cjs"
   },
   "private": true,
   "dependencies": {

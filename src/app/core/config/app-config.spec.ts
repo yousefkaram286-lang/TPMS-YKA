@@ -1,4 +1,5 @@
 import {
+  classifySupabaseKey,
   createSupabaseClient,
   resolvePublishableKey,
   resolveSupabaseConfiguration,
@@ -7,6 +8,7 @@ import {
 } from './app-config';
 import { SupabaseService } from '../services/supabase.service';
 import generatedPolicy from '../testing/csp-policy.generated.json';
+import keyVectors from './supabase-key-vectors.json';
 
 /**
  * The application must never authenticate with a placeholder, and it must never
@@ -39,7 +41,7 @@ describe('Supabase configuration', () => {
   it('rejects a value that is not a publishable key', () => {
     const configuration = resolveSupabaseConfiguration({ supabasePublishableKey: 'not-a-key' });
     expect(configuration.configured).toBeFalse();
-    expect(configuration.reason).toContain('not a publishable key');
+    expect(configuration.reason).toContain('neither an sb_publishable_ key nor a three-part JWT');
   });
 
   it('accepts a runtime-injected publishable key and uses the one authoritative URL', () => {
@@ -88,5 +90,27 @@ describe('Supabase configuration', () => {
     expect(service.configuration.configured).toBeFalse();
     expect(() => service.client).toThrowError(SupabaseConfigurationError);
     expect(service.functionUrl('create-user')).toBe(`${SUPABASE_PROJECT_URL}/functions/v1/create-user`);
+  });
+});
+
+/**
+ * The browser and the release gate must give the same answer about the same
+ * key, or a build can pass the gate and then refuse to start. Both suites read
+ * src/app/core/config/supabase-key-vectors.json; security/check-release-config.test.cjs
+ * asserts the Node side against the same file.
+ */
+describe('Supabase key classification agrees with the shared vectors', () => {
+  for (const vector of keyVectors as Array<{ key: string; ok: boolean; kind: string; why: string }>) {
+    it(`${JSON.stringify(vector.key).slice(0, 40)} -> ok=${vector.ok} kind=${vector.kind} (${vector.why})`, () => {
+      const verdict = classifySupabaseKey(vector.key);
+      expect(verdict.ok).toBe(vector.ok, `${vector.key} -> ${verdict.kind}: ${verdict.reason}`);
+      expect(verdict.kind).toBe(vector.kind);
+    });
+  }
+
+  it('refuses a service-role JWT at the configuration layer, not only in classification', () => {
+    const verdict = classifySupabaseKey(serviceRoleJwt());
+    expect(verdict.kind).toBe('service-role');
+    expect(verdict.ok).toBeFalse();
   });
 });

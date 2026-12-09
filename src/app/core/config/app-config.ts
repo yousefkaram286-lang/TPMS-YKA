@@ -61,33 +61,88 @@ function runtimeConfig(): RuntimeConfig | undefined {
   return typeof window === 'undefined' ? undefined : window.__TPMS_CONFIG__;
 }
 
-/** A secret key must never reach the browser: refuse it instead of using it. */
-function isSecretKey(key: string): boolean {
-  if (key.startsWith('sb_secret_')) return true;
-  const parts = key.split('.');
-  if (parts.length === 3) {
-    try {
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return payload?.role === 'service_role';
-    } catch {
-      return false;
-    }
-  }
-  return false;
+export type KeyKind =
+  | 'missing'
+  | 'placeholder'
+  | 'secret'
+  | 'service-role'
+  | 'unknown-role'
+  | 'malformed'
+  | 'publishable'
+  | 'legacy-anon';
+
+export interface KeyVerdict {
+  ok: boolean;
+  kind: KeyKind;
+  reason: string;
 }
 
-function isPublishableKey(key: string): boolean {
-  if (key.startsWith('sb_publishable_')) return true;
+const PLACEHOLDERS = [
+  'REDACTED_SUPABASE_KEY',
+  'EXAMPLE_REPLACE_ME',
+  'REPLACE_ME',
+  'YOUR_KEY',
+  'YOUR_PUBLISHABLE_KEY',
+  'CHANGEME',
+  'CHANGE_ME',
+  'TODO'
+];
+
+function isPlaceholderKey(key: string): boolean {
+  const upper = key.toUpperCase();
+  if (PLACEHOLDERS.includes(upper)) return true;
+  return /EXAMPLE|REPLACE_ME|PLACEHOLDER|YOUR[_-]?KEY/.test(upper);
+}
+
+/**
+ * The one decision about a key value, in the browser.
+ *
+ * security/supabase-key.cjs makes the same decision before a release is
+ * approved, and both are pinned to src/app/core/config/supabase-key-vectors.json
+ * by their test suites, so a rule added to one side cannot be missed on the
+ * other without a test going red.
+ *
+ * Only a real publishable key passes: an sb_publishable_ value that is not a
+ * documented placeholder, or a legacy JWT whose payload role is exactly anon.
+ */
+export function classifySupabaseKey(rawKey: string): KeyVerdict {
+  const key = String(rawKey == null ? '' : rawKey).trim();
+  if (!key) return { ok: false, kind: 'missing', reason: 'no publishable key is configured' };
+  if (isPlaceholderKey(key)) {
+    return { ok: false, kind: 'placeholder', reason: 'the configured key is a documented placeholder or example, not a key' };
+  }
+  if (key.startsWith('sb_secret_')) {
+    return { ok: false, kind: 'secret', reason: 'the configured key is a Supabase secret key: a secret key must never be shipped to the browser' };
+  }
+  if (key.startsWith('sb_publishable_')) {
+    if (key.slice('sb_publishable_'.length).length < 12) {
+      return { ok: false, kind: 'malformed', reason: 'the sb_publishable_ key is too short to be a real key' };
+    }
+    return { ok: true, kind: 'publishable', reason: '' };
+  }
   const parts = key.split('.');
   if (parts.length === 3) {
+    let payload: any;
     try {
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return payload?.role === 'anon';
-    } catch {
-      return false;
+      const body = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = body + '='.repeat((4 - (body.length % 4)) % 4);
+      payload = JSON.parse(atob(padded));
+    } catch (error) {
+      return { ok: false, kind: 'malformed', reason: `the JWT payload cannot be decoded: ${String(error)}` };
     }
+    if (!payload || typeof payload !== 'object') {
+      return { ok: false, kind: 'malformed', reason: 'the JWT payload is not an object' };
+    }
+    if (payload.role === 'service_role') {
+      return { ok: false, kind: 'service-role', reason: 'the JWT role is service_role: a service-role key bypasses row-level security and must never reach the browser' };
+    }
+    if (payload.role === 'anon') return { ok: true, kind: 'legacy-anon', reason: '' };
+    if (payload.role === undefined) {
+      return { ok: false, kind: 'unknown-role', reason: 'the JWT has no role claim, so it is not a publishable key' };
+    }
+    return { ok: false, kind: 'unknown-role', reason: `the JWT role is ${JSON.stringify(payload.role)}, which is not anon` };
   }
-  return false;
+  return { ok: false, kind: 'malformed', reason: 'the value is neither an sb_publishable_ key nor a three-part JWT' };
 }
 
 /** The key to use, runtime injection first, build-time injection second. */
@@ -108,14 +163,15 @@ export function resolveSupabaseConfiguration(runtime: RuntimeConfig | undefined 
   if (!key) {
     return unusable(`the Supabase publishable key is not configured: set window.${RUNTIME_CONFIG_GLOBAL}.supabasePublishableKey at runtime, or ${PUBLISHABLE_KEY_ENV_VAR} before "npm run config:sync" at build time`);
   }
-  if (key === PLACEHOLDER_KEY) {
-    return unusable('the Supabase publishable key is still the REDACTED_SUPABASE_KEY placeholder, which is not a key');
+  const verdict = classifySupabaseKey(key);
+  if (verdict.kind === 'secret' || verdict.kind === 'service-role') {
+    throw new SupabaseConfigurationError(verdict.reason);
   }
-  if (isSecretKey(key)) {
-    throw new SupabaseConfigurationError('the configured Supabase key is a secret or service-role key: a secret key must never be shipped to the browser');
-  }
-  if (!isPublishableKey(key)) {
-    return unusable('the configured Supabase key is not a publishable key (expected a value starting with sb_publishable_)');
+  if (!verdict.ok) {
+    if (verdict.kind === 'placeholder' && key === PLACEHOLDER_KEY) {
+      return unusable('the Supabase publishable key is still the REDACTED_SUPABASE_KEY placeholder, which is not a key');
+    }
+    return unusable(verdict.reason);
   }
   return { url, key, configured: true, reason: '' };
 }

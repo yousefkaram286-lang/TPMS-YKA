@@ -1,7 +1,8 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
-import { resolveSupabaseConfiguration, PUBLISHABLE_KEY_ENV, RUNTIME_CONFIG_NAME } from './app/core/config/app-config';
+import { resolveSupabaseConfiguration, SupabaseConfigurationError, PUBLISHABLE_KEY_ENV, RUNTIME_CONFIG_NAME } from './app/core/config/app-config';
+import type { SupabaseConfiguration } from './app/core/config/app-config';
 
 /**
  * A release is not ready without a Supabase project URL and a publishable key.
@@ -24,10 +25,23 @@ function failClosed(reason: string): void {
   document.title = 'TPMS - configuration missing';
 }
 
-const configuration = resolveSupabaseConfiguration();
-if (!configuration.configured) {
+// A service-role or secret key is refused by throwing, and a missing key by
+// returning configured: false. Both must end in the same panel: an uncaught
+// error here leaves a blank page with no explanation, which is the failure this
+// whole mechanism exists to prevent.
+let configuration: SupabaseConfiguration | undefined;
+try {
+  configuration = resolveSupabaseConfiguration();
+} catch (error) {
+  const reason = error instanceof SupabaseConfigurationError
+    ? error.message
+    : `the Supabase configuration could not be read: ${String(error)}`;
+  failClosed(reason);
+}
+
+if (configuration && !configuration.configured) {
   failClosed(configuration.reason);
-} else {
+} else if (configuration) {
   bootstrapApplication(AppComponent, appConfig)
     .catch((err) => console.error(err));
 }
