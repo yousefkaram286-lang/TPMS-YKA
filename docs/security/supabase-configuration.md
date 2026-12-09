@@ -81,3 +81,60 @@ deployment question.
 `ReadOnlyFixtureClient` through `src/app/testing/app.testing.config.ts`, so
 `npm run test:safe` and `npm run start:isolated` need no key and make no live
 Supabase connection. The network guard and the CSP header keep that true.
+
+## Revision 3: one key rule, checked in two places
+
+### What counts as a key
+
+`security/supabase-key.cjs` decides, and `classifySupabaseKey` in
+`src/app/core/config/app-config.ts` makes the same decision in the browser. Both
+test suites read `src/app/core/config/supabase-key-vectors.json`, so a rule added
+on one side and missed on the other fails a test instead of shipping.
+
+A value is accepted only when it is:
+
+- an `sb_publishable_` key with at least 12 characters after the prefix, that is
+  not a documented placeholder (`REDACTED_SUPABASE_KEY`,
+  `sb_publishable_EXAMPLE_REPLACE_ME`, anything containing `EXAMPLE`,
+  `REPLACE_ME`, `PLACEHOLDER` or `YOUR_KEY`); or
+- a legacy three-part JWT whose payload decodes to a JSON object whose `role` is
+  exactly `anon`.
+
+Everything else is refused with a reason: no key, a placeholder, an
+`sb_secret_` key, a JWT with `role: service_role`, a JWT with any other role, a
+JWT with no `role` claim, a payload that does not decode, or a value in neither
+form. Revision 2 accepted `sb_publishable_EXAMPLE_REPLACE_ME` and a JWT whose
+payload said `{"role":"service_role"}`; both are now refused by the gate and by
+the application.
+
+The application refuses a secret or service-role key by throwing
+`SupabaseConfigurationError`, and `src/main.ts` catches it and paints the
+fail-closed panel. Before revision 3 that error escaped as an uncaught bootstrap
+error and the page stayed blank.
+
+### Which check validates which configuration
+
+| check | validates |
+| --- | --- |
+| `npm run check:release-config` | build-time key from `TPMS_SUPABASE_PUBLISHABLE_KEY` or the generated file |
+| `npm run check:release-config -- --runtime-config <file>` | the key inside the runtime config file the host will serve |
+| `npm run check:release-config -- --dist <dir> --runtime-config <file>` | that the served `index.html` loads the runtime config script, that it loads it **before** the Angular bundle, that a build-time key was really compiled into the bundle, and that the build-time and runtime keys agree |
+| `npm run verify:runtime-config -- --dist <dir>` | a real browser: no runtime config paints the fail-closed panel, a valid runtime key boots the same bundle, a service-role JWT or example key paints the panel |
+| `npm run test:release-gate` | every rule above, run against the real gate entry point |
+| `npm run test:safe` | the browser-side classification, from the same vector file |
+
+`verify:runtime-config` is the runtime-injection test: case 1 and case 2 use the
+same built bundle and differ only by the runtime file, so a pass proves the
+injection was read rather than assumed.
+
+### What these checks cannot prove
+
+The gate validates the runtime file's content and the load order inside the
+served `index.html`. It cannot prove that a particular host actually serves that
+file, because the host's static-file configuration lives outside this repository.
+`verify:runtime-config` proves the bundle honours the injection when the file is
+served; it does not prove any specific deployment will serve it. Treat the host
+configuration as a deployment review item, not as something this bundle
+release-gates. Nothing here requires the publishable key to be committed: the
+committed generated file carries an empty string, and both injection routes are
+validated without it.
