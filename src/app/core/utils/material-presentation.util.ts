@@ -18,6 +18,8 @@ export class MaterialPresentationUtil {
   static recordCost(record: MaterialRecord): number | null {
     if (record.materials?.length) return this.itemsCost(record.materials);
     // Preserve positive legacy snapshot totals; a non-itemized zero is ambiguous.
-    return Number.isFinite(record.totalCost) && record.totalCost > 0 ? record.totalCost : null;
+    return typeof record.totalCost === 'number' && Number.isFinite(record.totalCost) && record.totalCost > 0
+      ? record.totalCost
+      : null;
   }
 }

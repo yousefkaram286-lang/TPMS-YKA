@@ -1556,12 +1556,16 @@ export class ReportService {
   }
 
   /** Snapshot cost is unavailable when unconfigured, incompatible or demo/unverified. */
-  private effectiveItemCost(p: ReportParams, item: { materialId?: string; unitCost?: number; totalCost?: number; dimensionOk?: boolean }):
+  private effectiveItemCost(p: ReportParams, item: { materialId?: string; unitCost?: number | null; totalCost?: number | null; dimensionOk?: boolean }):
     { unitCost: number | null; totalCost: number | null } {
     if (this.isDemoCost(p, item.materialId)) {
       return { unitCost: null, totalCost: null };
     }
-    const cost = MaterialPresentationUtil.itemCost(item);
+    const cost = MaterialPresentationUtil.itemCost({
+      dimensionOk: item.dimensionOk,
+      unitCost: item.unitCost ?? undefined,
+      totalCost: item.totalCost ?? undefined
+    });
     return { unitCost: cost === null ? null : item.unitCost!, totalCost: cost };
   }
 
@@ -1892,7 +1896,9 @@ export class ReportService {
     return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
-  private fmtNum(n: number): string {
+  /** Null means "not entered": print a dash, never a zero the operator did not type. */
+  private fmtNum(n: number | null): string {
+    if (n === null || n === undefined || Number.isNaN(n)) return '—';
     return n.toLocaleString('en-US');
   }
 

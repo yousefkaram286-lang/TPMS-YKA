@@ -91,7 +91,7 @@ function makeExampleRecord(overrides: Partial<MaterialRecord> = {}): MaterialRec
     mixCount: MIX,
     operator: 'Ahmed',
     materials,
-    totalCost: materials.reduce((s, i) => s + i.totalCost, 0),
+    totalCost: materials.reduce((s, i) => s + (i.totalCost ?? 0), 0),
     createdAt: '2026-08-29T08:00:00.000Z',
     ...overrides
   };

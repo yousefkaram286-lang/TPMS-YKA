@@ -22,7 +22,7 @@ export interface MaterialTransactionItem {
    * ACTUAL quantity per mix (kg/Mix or L/Mix), entered by the operator.
    * The authoritative input for the corrected materials model.
    */
-  perMixActual: number;
+  perMixActual: number | null;
 
   /** Reference daily standard = perMixStandard × mixCount. */
   theoreticalQuantity: number;
@@ -31,10 +31,10 @@ export interface MaterialTransactionItem {
    * CALCULATED DAILY ACTUAL TOTAL = perMixActual × mixCount.
    * This is the authoritative daily consumption for the Line.
    */
-  actualQuantity: number;
+  actualQuantity: number | null;
 
   /** Variance = actualQuantity − theoreticalQuantity. */
-  variance: number;
+  variance: number | null;
 
   /**
    * True when the configured unit cost is dimension-compatible with the
@@ -47,7 +47,7 @@ export interface MaterialTransactionItem {
   unitCost: number;
 
   /** Cost = actualQuantity × unitCost; 0 when !dimensionOk (deferred, warning shown). */
-  totalCost: number;
+  totalCost: number | null;
 }
 
 export interface MaterialRecord {
@@ -70,7 +70,7 @@ export interface MaterialRecord {
   mixCount: number;
 
   materials: MaterialTransactionItem[];
-  totalCost: number;
+  totalCost: number | null;
 
   operator?: string;
   notes?: string;

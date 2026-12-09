@@ -1,5 +1,6 @@
 import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
 import { Component, Inject, OnInit, inject } from '@angular/core';
+import { toNullableNumber } from '../../core/utils/number-input.util';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
@@ -237,13 +238,14 @@ export class MaterialsEditDialogComponent implements OnInit {
       materialName: c.get('materialName')?.value,
       unit: c.get('unit')?.value,
       perMixStandard: c.get('perMixStandard')?.value || 0,
-      perMixActual: c.get('perMixActual')?.value ?? 0,
+      // "Not entered" stays null; only a typed zero becomes 0.
+      perMixActual: toNullableNumber(c.get('perMixActual')?.value),
       theoreticalQuantity: c.get('theoreticalQuantity')?.value || 0,
-      actualQuantity: c.get('actualQuantity')?.value || 0,
-      variance: c.get('variance')?.value || 0,
+      actualQuantity: toNullableNumber(c.get('actualQuantity')?.value),
+      variance: toNullableNumber(c.get('variance')?.value),
       dimensionOk: !!c.get('dimensionOk')?.value,
       unitCost: c.get('unitCost')?.value || 0,
-      totalCost: c.get('totalCost')?.value || 0
+      totalCost: toNullableNumber(c.get('totalCost')?.value)
     }));
 
     const updatedRecord: MaterialRecord = {
