@@ -1,3 +1,4 @@
+import { AuthService } from '../../core/services/auth.service';
 // ============================================================
 // TPMS — Shell Component: content direction policy
 // ------------------------------------------------------------
@@ -26,6 +27,7 @@ describe('ShellComponent content direction', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      providers:[{provide:AuthService,useValue:{currentUser:()=>null,isAdmin:()=>false,userRole:()=>'User',logout:()=>undefined}}],
       imports: [
         NoopAnimationsModule,
         RouterTestingModule.withRoutes([

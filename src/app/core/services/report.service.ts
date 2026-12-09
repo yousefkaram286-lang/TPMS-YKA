@@ -1,3 +1,4 @@
+import { MaterialPresentationUtil } from '../utils/material-presentation.util';
 import { TranslationService } from './translation.service';
 import { PDF_LABEL_KEYS } from '../i18n/pdf-labels';
 import { Injectable, inject } from '@angular/core';
@@ -657,7 +658,7 @@ export class ReportService {
     let y = this.drawMetadata(doc, p, this.translation.t('reports.pdf.Materials'), 40);
 
     const totalMixes = p.materials.reduce((s, m) => s + (m.mixCount || 0), 0);
-    const totalCost = p.materials.reduce((s, m) => s + this.effectiveRecordCost(p, m), 0);
+    const totalCost = MaterialPresentationUtil.sum(p.materials.map(m => this.effectiveRecordCost(p, m)));
     const materialTypes = new Set<string>();
     p.materials.forEach(m => m.materials?.forEach(mi => materialTypes.add(mi.materialName)));
     const lineSummary = this.buildLineMaterialRows(p);
@@ -712,7 +713,7 @@ export class ReportService {
           const standardOk = this.materialStandardConfigured(item.perMixStandard);
           rows.push([
             rec.date, lineName, product, String(rec.mixCount), item.materialName, item.unit,
-            standardOk ? this.fmtNum(item.theoreticalQuantity) : 'Not Configured',
+            standardOk ? this.fmtNum(item.theoreticalQuantity) : this.translation.t('reports.status.notConfigured'),
             this.fmtNum(item.actualQuantity),
             standardOk ? this.fmtNum(item.variance) : '—',
             eff.unitCost === null ? '—' : this.fmtCurrency(eff.unitCost),
@@ -1083,7 +1084,7 @@ export class ReportService {
    * Summary as a weighted SUM(run)/SUM(available) ratio.
    */
   private buildOverallKpiRows(stats: {
-    totalPresses: number; totalProduced: number; totalCost: number;
+    totalPresses: number; totalProduced: number; totalCost: number | null;
     totalOvertime: number; totalDowntime: number;
     passRate: string; passed: number; assessed: number;
   }): string[][] {
@@ -1438,7 +1439,6 @@ export class ReportService {
    * number. Stored kg values are NEVER mutated.
    */
   private cubicDisplay(kg: number, factor: number | undefined): number | typeof CONFIGURATION_REQUIRED {
-    if (kg <= 0) return 0;
     const res = MaterialConversionUtil.kgToM3(kg, factor);
     return res.status === OK ? res.cubicMeters : CONFIGURATION_REQUIRED;
   }
@@ -1547,7 +1547,7 @@ export class ReportService {
 
   /**
    * Demo (business-unverified) unit-costs never appear in operational reports.
-   * Their price cells render as '—' and their cost is excluded from every total;
+   * Their price cells render as '—' and totals containing them are unavailable;
    * the master config itself is never touched.
    */
   private isDemoCost(p: ReportParams, materialId?: string): boolean {
@@ -1555,21 +1555,22 @@ export class ReportService {
     return (p.unitCostsMaster ?? []).some(c => c.materialId === materialId && c.demo === true);
   }
 
-  /** Effective item cost; null when the item's unit cost is demo/unverified. */
-  private effectiveItemCost(p: ReportParams, item: { materialId?: string; unitCost?: number; totalCost?: number }):
+  /** Snapshot cost is unavailable when unconfigured, incompatible or demo/unverified. */
+  private effectiveItemCost(p: ReportParams, item: { materialId?: string; unitCost?: number; totalCost?: number; dimensionOk?: boolean }):
     { unitCost: number | null; totalCost: number | null } {
     if (this.isDemoCost(p, item.materialId)) {
       return { unitCost: null, totalCost: null };
     }
-    return { unitCost: item.unitCost ?? 0, totalCost: item.totalCost ?? 0 };
+    const cost = MaterialPresentationUtil.itemCost(item);
+    return { unitCost: cost === null ? null : item.unitCost!, totalCost: cost };
   }
 
-  /** Effective record cost: item totals minus demo-priced items (legacy non-itemized cost kept). */
-  private effectiveRecordCost(p: ReportParams, rec: MaterialRecord): number {
+  /** Incomplete item coverage never masquerades as a complete record total. */
+  private effectiveRecordCost(p: ReportParams, rec: MaterialRecord): number | null {
     if ((rec.materials || []).length > 0) {
-      return (rec.materials || []).reduce((s, it) => s + (this.effectiveItemCost(p, it).totalCost ?? 0), 0);
+      return MaterialPresentationUtil.sum(rec.materials.map(it => this.effectiveItemCost(p, it).totalCost));
     }
-    return rec.totalCost || 0;
+    return MaterialPresentationUtil.recordCost(rec);
   }
 
   /**
@@ -1847,7 +1848,7 @@ export class ReportService {
   private computeStats(p: ReportParams): {
     totalPresses: number; totalProduced: number; totalReleased: number;
     totalOvertime: number; totalDowntime: number; totalMixes: number;
-    totalCost: number; totalSamples: number; recorded: number; assessed: number;
+    totalCost: number | null; totalSamples: number; recorded: number; assessed: number;
     passed: number; failed: number; passRate: string;
     timeEfficiency: string;
   } {
@@ -1867,7 +1868,7 @@ export class ReportService {
     const totalDowntime = time.totalDowntimeMinutes;
 
     const totalMixes = p.materials.reduce((s, m) => s + (m.mixCount || 0), 0);
-    const totalCost = p.materials.reduce((s, m) => s + this.effectiveRecordCost(p, m), 0);
+    const totalCost = MaterialPresentationUtil.sum(p.materials.map(m => this.effectiveRecordCost(p, m)));
     const qStats = this.qualityStats(p.qualityTests);
     const totalSamples = qStats.recorded;
     const recorded = qStats.recorded;
@@ -1895,7 +1896,8 @@ export class ReportService {
     return n.toLocaleString('en-US');
   }
 
-  private fmtCurrency(n: number): string {
+  private fmtCurrency(n: number | null): string {
+    if (n === null) return this.translation.t('reports.status.notConfigured');
     return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 

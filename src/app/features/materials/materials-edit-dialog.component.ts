@@ -1,3 +1,4 @@
+import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
 import { Component, Inject, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -12,6 +13,7 @@ import { MaterialsService } from '../../core/services/materials.service';
   standalone: true,
   imports: [CommonModule, MatDialogModule, MatButtonModule, ReactiveFormsModule],
   template: `
+    <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('materials.edit.title') }}</h2>
       <mat-dialog-content>
@@ -47,14 +49,14 @@ import { MaterialsService } from '../../core/services/materials.service';
               <tbody formArrayName="materials">
                 <tr *ngFor="let item of materials.controls; let i = index" [formGroupName]="i">
                   <td><span class="font-medium">{{ item.get('materialName')?.value }}</span></td>
-                  <td>{{ item.get('perMixStandard')?.value }} {{ unitLabel(item.get('unit')?.value) }}{{ translation.translate('materials.unit.perMix') }}</td>
+                  <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ item.get('perMixStandard')?.value }}</ng-container> {{ unitLabel(item.get('unit')?.value) }}{{ translation.translate('materials.unit.perMix') }}</td>
                   <td>
                     <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onActualChange(i)" min="0"
                            [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched">
                   </td>
                   <td><span class="font-bold">{{ item.get('actualQuantity')?.value }} {{ unitLabel(item.get('unit')?.value) }}</span></td>
                   <td>
-                    <span class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
+                    <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
                       {{ (item.get('variance')?.value > 0 ? '+' : '') + (item.get('variance')?.value ?? 0) }}
                     </span>
                   </td>
@@ -70,7 +72,7 @@ import { MaterialsService } from '../../core/services/materials.service';
 
         <div class="total-section mt-4">
           <span class="total-label">{{ translation.translate('materials.totalCost') }}</span>
-          <span class="total-value">{{ getTotalCost() | number:'1.2-2' }}</span>
+          <span class="total-value"><ng-container *ngIf="displayTotalCost() !== null; else notConfigured">{{ displayTotalCost() | number:'1.2-2' }}</ng-container></span>
         </div>
 
       </mat-dialog-content>
@@ -141,6 +143,8 @@ import { MaterialsService } from '../../core/services/materials.service';
   `]
 })
 export class MaterialsEditDialogComponent implements OnInit {
+  readonly presentation = MaterialPresentationUtil;
+
   readonly translation = inject(TranslationService);
   editForm!: FormGroup;
 
@@ -217,6 +221,8 @@ export class MaterialsEditDialogComponent implements OnInit {
     if (variance < 0) return 'variance-negative';
     return 'variance-zero';
   }
+
+  displayTotalCost(): number | null { return this.presentation.itemsCost(this.materials.getRawValue()); }
 
   getTotalCost(): number {
     const costs = this.materials.controls.map(ctrl => ctrl.get('totalCost')?.value || 0);

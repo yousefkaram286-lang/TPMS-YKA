@@ -1,8 +1,10 @@
+import { DashboardFilterStateService } from '../../core/services/dashboard-filter-state.service';
 import { Dir } from '@angular/cdk/bidi';
 import {
   Component, OnInit, OnDestroy, AfterViewInit,
   ViewChild, ElementRef, ChangeDetectorRef, inject, effect
 } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -27,7 +29,7 @@ Chart.register(...registerables);
 
 // Services & models
 import {
-  DashboardService, DatePreset, DateRange,
+  DashboardService, DashboardLoadError, DatePreset, DateRange,
   DashboardData, DashboardStats,
   ProductionTrendPoint, ProductBreakdown, MaterialAggregate, QualityTrendPoint,
   ProductPerformanceRow, LineStatusRow, OperationalAlert,
@@ -437,7 +439,7 @@ export class ReportDialogComponent {
       [subtitle]="translation.translate('dashboard.subtitle')"
       icon="dashboard"
     >
-      <button mat-button class="btn-report" actions *ngIf="isAdmin()" (click)="openReportDialog()">
+      <button mat-button class="btn-report" actions *ngIf="isAdmin()" (click)="openReportDialog()" [disabled]="loading || error">
         <mat-icon>download</mat-icon>
         {{ translation.translate('dashboard.downloadReport') }}
       </button>
@@ -488,7 +490,7 @@ export class ReportDialogComponent {
         <app-empty-state
           icon="error_outline"
           [title]="translation.translate('dashboard.error.title')"
-          [description]="translation.translate('dashboard.error.description')"
+          [description]="errorDescription"
           variant="warning"
         >
           <button mat-button (click)="load()" class="btn-primary">{{ translation.translate('dashboard.retry') }}</button>
@@ -644,20 +646,21 @@ export class ReportDialogComponent {
                   <tbody>
                     <tr *ngFor="let m of materialAggregates">
                       <td>{{ m.material }}</td>
-                      <td class="text-right">{{ m.theoreticalQuantity | number:'1.1-1' }} {{ m.unit }}</td>
+                      <td class="text-right"><ng-container *ngIf="m.theoreticalQuantity !== null; else unconfiguredMaterial">{{ m.theoreticalQuantity | number:'1.1-1' }} {{ m.unit }}</ng-container></td>
                       <td class="text-right">{{ m.actualQuantity | number:'1.1-1' }} {{ m.unit }}</td>
                       <td class="text-right">
-                        <span *ngIf="m.conversionStatus === 'OK' && m.unit === 'kg'">{{ m.cubicMeters | number:'1.1-2' }} m³</span>
-                        <span *ngIf="m.conversionStatus === 'OK' && m.unit !== 'kg'">—</span>
+                        <span *ngIf="m.conversionStatus === 'OK'">{{ m.cubicMeters | number:'1.1-2' }} m³</span>
+                        <span *ngIf="m.conversionStatus === 'NOT_APPLICABLE'" class="text-muted">{{ translation.translate('materials.status.notApplicable') }}</span>
                         <span *ngIf="m.conversionStatus === 'CONFIGURATION_REQUIRED'" class="config-required">{{ translation.translate('dashboard.materials.configRequired') }}</span>
                       </td>
-                      <td class="text-right" [class.variance-neg]="m.variance < 0" [class.variance-pos]="m.variance > 0">
-                        {{ m.variance >= 0 ? '+' : '' }}{{ m.variance | number:'1.1-1' }} {{ m.unit }}
+                      <td class="text-right" [class.variance-neg]="m.variance !== null && m.variance < 0" [class.variance-pos]="m.variance !== null && m.variance > 0">
+                        <ng-container *ngIf="m.variance !== null; else unconfiguredMaterial">{{ m.variance >= 0 ? '+' : '' }}{{ m.variance | number:'1.1-1' }} {{ m.unit }}</ng-container>
                       </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+              <ng-template #unconfiguredMaterial><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
               <div *ngIf="materialConversionRequired" class="config-required-note">
                 {{ translation.translate('dashboard.materials.conversionNote') }}
               </div>
@@ -1378,6 +1381,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ─── Services ─────────────────────────────────────────────────────────────
   private router = inject(Router);
+  private filterState = inject(DashboardFilterStateService);
   private dashboardSvc = inject(DashboardService);
   private reportSvc = inject(ReportService);
   private dialog = inject(MatDialog);
@@ -1390,7 +1394,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   private langChangeEffect = effect(() => {
     this.translation.lang();
     if (this.chartsReady && !this.loading && !this.error) {
-      setTimeout(() => this.drawCharts(), 0);
+      this.scheduleCharts();
     }
   });
 
@@ -1507,6 +1511,15 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   // ─── State ────────────────────────────────────────────────────────────────
   loading = true;
   error = false;
+  loadError?: DashboardLoadError;
+
+  get errorDescription(): string {
+    if (!this.loadError) return this.translation.translate('dashboard.error.description');
+    return this.translation.translate('dashboard.error.resource', {
+      resource: this.translation.translate('dashboard.resource.' + this.loadError.resource),
+      reason: this.translation.translate('dashboard.error.' + this.loadError.reason)
+    });
+  }
 
   allData!: DashboardData;
   filteredData: DashboardData = { productions: [], sessions: [], materials: [], qualityTests: [], releases: [], products: [], shifts: [], lines: [], materialsMaster: [], unitCostsMaster: [] };
@@ -1530,14 +1543,17 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ─── Date Filter ──────────────────────────────────────────────────────────
   presets = this.dashboardSvc.getPresets();
-  datePreset: DatePreset = 'yesterday';
-  customStart = this.dashboardSvc.localDateStr(new Date());
-  customEnd = this.dashboardSvc.localDateStr(new Date());
+  datePreset: DatePreset = this.filterState.selection.preset;
+  customStart = this.filterState.selection.customStart;
+  customEnd = this.filterState.selection.customEnd;
   currentRange?: DateRange;
 
   // ─── Charts ───────────────────────────────────────────────────────────────
   private charts: Chart[] = [];
   private chartsReady = false;
+  private dataReady = false;
+  private loadSubscription?: Subscription;
+  private chartTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
     this.load();
@@ -1552,27 +1568,36 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.chartsReady = false;
+    this.loadSubscription?.unsubscribe();
+    clearTimeout(this.chartTimer);
     this.destroyCharts();
   }
 
   // ─── Load & Filter ────────────────────────────────────────────────────────
 
   load(): void {
+    this.loadSubscription?.unsubscribe();
+    this.dataReady = false;
     this.loading = true;
     this.error = false;
+    this.loadError = undefined;
+    this.applyFilter();
 
-    this.dashboardSvc.loadAll().subscribe({
+    this.loadSubscription = this.dashboardSvc.loadAll().subscribe({
       next: data => {
         this.allData = data;
-        this.applyFilter();
+        this.dataReady = true;
         this.loading = false;
+        this.applyFilter();
         this.cdr.detectChanges();
         if (this.chartsReady) {
           // Use setTimeout to ensure *ngIf elements have rendered
-          setTimeout(() => this.drawCharts(), 0);
+          this.scheduleCharts();
         }
       },
-      error: () => {
+      error: (cause: unknown) => {
+        this.loadError = cause instanceof DashboardLoadError ? cause : undefined;
         this.error = true;
         this.loading = false;
       }
@@ -1581,9 +1606,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   selectPreset(preset: DatePreset): void {
     this.datePreset = preset;
-    if (preset !== 'custom') {
-      this.applyFilter();
-    }
+    this.applyFilter();
   }
 
   applyCustomRange(): void {
@@ -1592,11 +1615,15 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private applyFilter(): void {
+    this.filterState.save({preset:this.datePreset,customStart:this.customStart,customEnd:this.customEnd});
     this.currentRange = this.dashboardSvc.buildDateRange(
       this.datePreset,
       this.datePreset === 'custom' ? this.customStart : undefined,
       this.datePreset === 'custom' ? this.customEnd : undefined
     );
+
+    // Keep the latest selection while loading; never filter an undefined/stale snapshot.
+    if (!this.dataReady) return;
 
     this.filteredData = this.dashboardSvc.filterData(this.allData, this.currentRange);
     this.stats = this.dashboardSvc.calcStats(this.filteredData);
@@ -1630,11 +1657,18 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (this.chartsReady) {
       this.cdr.detectChanges();
-      setTimeout(() => this.drawCharts(), 0);
+      this.scheduleCharts();
     }
   }
 
   // ─── Chart Drawing ────────────────────────────────────────────────────────
+
+  private scheduleCharts(): void {
+    clearTimeout(this.chartTimer);
+    this.chartTimer = setTimeout(() => {
+      if (this.chartsReady && !this.loading && !this.error) this.drawCharts();
+    }, 0);
+  }
 
   private destroyCharts(): void {
     this.charts.forEach(c => c.destroy());
@@ -1841,7 +1875,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   // ─── Report Dialog ────────────────────────────────────────────────────────
 
   openReportDialog(): void {
-    if (!this.isAdmin()) return;
+    if (!this.isAdmin() || !this.dataReady || this.loading || this.error) return;
     const dialogRef = this.dialog.open(ReportDialogComponent, {
       width: '520px',
       panelClass: 'report-dialog-panel'

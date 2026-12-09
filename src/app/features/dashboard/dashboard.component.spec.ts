@@ -7,11 +7,11 @@
 // numbers / auth state are untouched by language switching.
 // ============================================================
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { DashboardComponent } from './dashboard.component';
-import { DashboardService, DashboardData, DashboardStats } from '../../core/services/dashboard.service';
+import { DashboardService, DashboardLoadError, DashboardData, DashboardStats } from '../../core/services/dashboard.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { ReportService } from '../../core/services/report.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -230,5 +230,114 @@ describe('DashboardComponent i18n', () => {
     expect(comp.currentRange?.startDate)
       .toBe((TestBed.inject(DashboardService) as unknown as FakeDashboardService)
         .localDateStr(getDefaultOperationalDate()));
+  });
+});
+describe('Dashboard delayed loading', () => {
+  let pending: Subject<DashboardData>;
+  let service: FakeDashboardService;
+  beforeEach(() => {
+    pending = new Subject<DashboardData>();
+    service = new FakeDashboardService();
+    service.loadAll = () => pending.asObservable();
+    TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, DashboardComponent],
+      providers: [
+        { provide: DashboardService, useValue: service },
+        { provide: AuthService, useValue: { isAdmin: () => true } },
+        { provide: ReportService, useValue: {} },
+        { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } }
+      ]
+    });
+  });
+  it('queues the latest preset and custom dates until the snapshot arrives', () => {
+    const filter = spyOn(service, 'filterData').and.callThrough();
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    expect(() => {
+      comp.selectPreset('today');
+      comp.selectPreset('last7');
+      comp.customStart = '2026-08-01';
+      comp.customEnd = '2026-08-17';
+      comp.applyCustomRange();
+    }).not.toThrow();
+    expect(filter).not.toHaveBeenCalled();
+    expect(comp.loading).toBeTrue();
+    comp.openReportDialog();
+    expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+    pending.next(EMPTY_DATA);
+    expect(comp.loading).toBeFalse();
+    expect(filter).toHaveBeenCalledTimes(1);
+    expect(comp.currentRange?.startDate).toBe('2026-08-01');
+    expect(comp.currentRange?.endDate).toBe('2026-08-17');
+    expect(comp.stats.totalProduction).toBe(1234);
+    fixture.destroy();
+  });
+
+  it('shows translated resource errors, suppresses totals, and retries successfully', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    pending.error(new DashboardLoadError('materials', {code:'42501'}));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.error).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.dashboard-content')).toBeNull();
+    TestBed.inject(TranslationService).setLanguage('en');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('material records');
+    expect(fixture.nativeElement.textContent).toContain('Access was denied');
+    TestBed.inject(TranslationService).setLanguage('ar');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('سجلات الخامات');
+    expect(fixture.nativeElement.textContent).toContain('رفضت قاعدة البيانات');
+    pending = new Subject<DashboardData>();
+    fixture.componentInstance.load();
+    pending.next(EMPTY_DATA);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.error).toBeFalse();
+    expect(fixture.componentInstance.loading).toBeFalse();
+    fixture.destroy();
+  });
+
+
+  it('preserves custom selection and latest pending range when a responsive outlet recreates the Dashboard', () => {
+    const first = TestBed.createComponent(DashboardComponent);
+    first.detectChanges();
+    first.componentInstance.customStart = '2026-08-03';
+    first.componentInstance.customEnd = '2026-08-21';
+    first.componentInstance.applyCustomRange();
+    first.destroy();
+    const next = TestBed.createComponent(DashboardComponent);
+    next.detectChanges();
+    expect(next.componentInstance.datePreset).toBe('custom');
+    expect(next.componentInstance.customStart).toBe('2026-08-03');
+    expect(next.componentInstance.customEnd).toBe('2026-08-21');
+    pending.next(EMPTY_DATA);
+    expect(next.componentInstance.currentRange?.startDate).toBe('2026-08-03');
+    expect(next.componentInstance.currentRange?.endDate).toBe('2026-08-21');
+    next.destroy();
+  });
+
+  it('preserves a preset across component recreation', () => {
+    const first = TestBed.createComponent(DashboardComponent);
+    first.detectChanges();
+    first.componentInstance.selectPreset('last30');
+    first.destroy();
+    const next = TestBed.createComponent(DashboardComponent);
+    next.detectChanges();
+    expect(next.componentInstance.datePreset).toBe('last30');
+    next.destroy();
+  });
+
+  it('cancels pending loads on retry and component destruction', () => {
+    const first = pending;
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    pending = new Subject<DashboardData>();
+    fixture.componentInstance.load();
+    first.next(EMPTY_DATA);
+    expect(fixture.componentInstance.loading).toBeTrue();
+    fixture.destroy();
+    expect(pending.observed).toBeFalse();
+    expect(() => pending.next(EMPTY_DATA)).not.toThrow();
   });
 });

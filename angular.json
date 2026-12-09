@@ -83,6 +83,13 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "isolated": {
+              "browser": "src/main.testing.ts",
+              "tsConfig": "tsconfig.testing-app.json",
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
             }
           },
           "defaultConfiguration": "production"
@@ -100,6 +107,9 @@
             },
             "development": {
               "buildTarget": "tpms-web:build:development"
+            },
+            "isolated": {
+              "buildTarget": "tpms-web:build:isolated"
             }
           },
           "defaultConfiguration": "development"
@@ -114,6 +124,7 @@
           "builder": "@angular-devkit/build-angular:karma",
           "options": {
             "polyfills": [
+              "src/test-safety.ts",
               "zone.js",
               "zone.js/testing"
             ],

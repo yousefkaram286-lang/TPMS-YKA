@@ -1,3 +1,5 @@
+import { SupabaseService } from './supabase.service';
+import { storageQueryAdapter } from '../testing/storage-query-adapter';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, forkJoin } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
@@ -40,7 +42,8 @@ describe('ProductionService (Production business rules)', () => {
     TestBed.configureTestingModule({
       providers: [
         ProductionService,
-        { provide: StorageService, useValue: mockStorage }
+        { provide: StorageService, useValue: mockStorage },
+        { provide: SupabaseService, useValue: { client: storageQueryAdapter(mockStorage as StorageService) } }
       ]
     });
     const svc = TestBed.inject(ProductionService);

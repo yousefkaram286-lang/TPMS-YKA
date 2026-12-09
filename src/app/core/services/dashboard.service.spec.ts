@@ -1,7 +1,8 @@
+import { ReportService } from './report.service';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
-import { DashboardService, DashboardData, DateRange } from './dashboard.service';
+import { DashboardService, DashboardLoadError, DashboardData, DateRange } from './dashboard.service';
 import { ProductionService } from './production.service';
 import { ProductionSessionService } from './production-session.service';
 import { MaterialsService } from './materials.service';
@@ -167,6 +168,159 @@ describe('DashboardService', () => {
       ]
     });
     svc = TestBed.inject(DashboardService);
+  });
+
+  it('surfaces productions failures without emitting a partial/empty success', () => {
+    (TestBed.inject(ProductionService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('productions');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces sessions failures without emitting a partial/empty success', () => {
+    (TestBed.inject(ProductionSessionService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('sessions');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces materials failures without emitting a partial/empty success', () => {
+    (TestBed.inject(MaterialsService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('materials');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces qualityTests failures without emitting a partial/empty success', () => {
+    (TestBed.inject(QualityService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('qualityTests');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces releases failures without emitting a partial/empty success', () => {
+    (TestBed.inject(OutputReleaseService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('releases');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces products failures without emitting a partial/empty success', () => {
+    (TestBed.inject(ProductService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('products');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces shifts failures without emitting a partial/empty success', () => {
+    (TestBed.inject(ShiftService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('shifts');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces lines failures without emitting a partial/empty success', () => {
+    (TestBed.inject(LineService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('lines');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces materialsMaster failures without emitting a partial/empty success', () => {
+    (TestBed.inject(MaterialService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('materialsMaster');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('surfaces unitCostsMaster failures without emitting a partial/empty success', () => {
+    (TestBed.inject(UnitCostService).getAll as jasmine.Spy).and.returnValue(throwError(() => ({code:'42501',message:'private database detail'})));
+    let emitted = false;
+    let failure: DashboardLoadError | undefined;
+    svc.loadAll().subscribe({next: () => emitted = true, error: error => failure = error});
+    expect(emitted).toBeFalse();
+    expect(failure instanceof DashboardLoadError).toBeTrue();
+    expect(failure?.resource).toBe('unitCostsMaster');
+    expect(failure?.reason).toBe('permission');
+    expect(failure?.message).not.toContain('private database detail');
+  });
+
+  it('keeps missing coverage unavailable and actual quantities intact', () => {
+    const rec = makeMaterial();
+    rec.materials[0] = {...rec.materials[0],dimensionOk:false,totalCost:0,unitCost:0};
+    const data = {...baseData(),materials:[rec]};
+    expect(svc.calcStats(data).totalCost).toBeNull();
+    const agg = svc.buildMaterialAggregates(data.materials, MASTER_MATERIALS);
+    expect(agg[0].theoreticalQuantity).toBeNull(); expect(agg[0].variance).toBeNull();
+    expect(agg[0].actualQuantity).toBe(4200); expect(agg[0].totalCost).toBeNull();
+    rec.materials.forEach(item => { item.dimensionOk = true; item.unitCost = 0; item.totalCost = 0; });
+    expect(svc.calcStats(data).totalCost).toBe(0);
+  });
+
+  it('characterizes existing efficiency aggregation differences without inferring shift clocks', () => {
+    const sessions = [makeSession({id:'synthetic-one'}),makeSession({id:'synthetic-two'})];
+    sessions[0].dailyLineTime[0].downtimeMinutes = 30;
+    sessions[1].dailyLineTime[0].downtimeMinutes = 60;
+    const data = {...baseData(),sessions,shifts:[{...SHIFTS[0],startTime:'08:00',endTime:'03:30'}]};
+    const before = JSON.stringify(data);
+    // Dashboard currently applies 390 to each entry, even on the same date/line.
+    expect(svc.calcStats(data).timeEfficiency).toBeCloseTo((690 / 780) * 100,8);
+    // Reports currently apply 390 once to a date/line group. This distinction is frozen pending confirmation.
+    const report = TestBed.inject(ReportService) as any;
+    const grouped = report.timeAggregate({sessions});
+    expect(grouped.totalAvailableMinutes).toBe(390);
+    expect(grouped.totalActualRunMinutes).toBe(300);
+    expect(grouped.timeEfficiency).toBe('76.9');
+    expect(report.lineTimeAggregate({sessions},'lin-1').timeEfficiency).toBeCloseTo((300/390)*100,8);
+    sessions[1].date = '2026-08-31';
+    expect(report.timeAggregate({sessions}).totalAvailableMinutes).toBe(780);
+    sessions[1].date = sessions[0].date;
+    expect(JSON.stringify(data)).toBe(before);
   });
 
   // ─── Date handling ─────────────────────────────────────────────────────────
@@ -367,7 +521,7 @@ describe('DashboardService', () => {
     const agg = svc.buildMaterialAggregates(mats, MASTER_MATERIALS);
     const sand = agg.find(a => a.material === 'Sand');
     expect(sand?.actualQuantity).toBe(7600); // 20 mixes × 380 kg
-    expect(sand?.theoreticalQuantity).toBe(0);
+    expect(sand?.theoreticalQuantity).toBeNull();
   });
 
   it('regressions 8+9: Sand/Aggregate kg → m³ use configured conversions', () => {
@@ -384,18 +538,25 @@ describe('DashboardService', () => {
     const masterNoSand = MASTER_MATERIALS.filter(m => m.id !== 'mat-sand');
     const agg = svc.buildMaterialAggregates([makeMaterial()], masterNoSand);
     const sand = agg.find(a => a.material === 'Sand');
-    expect(sand?.cubicMeters).toBe(0);
+    expect(sand?.cubicMeters).toBeNull();
     expect(sand?.conversionStatus).toBe(CONFIGURATION_REQUIRED);
 
     const alerts = svc.buildAlerts({ productions: [], materials: [makeMaterial()], materialsMaster: masterNoSand, products: PRODUCTS, qualityTests: [] });
     expect(alerts.some(a => a.title.includes('Sand conversion not configured'))).toBeTrue();
   });
 
+  it('Cement with no applicable conversion stays in kg', () => {
+    const cement = svc.buildMaterialAggregates([makeMaterial()], MASTER_MATERIALS).find(m => m.material === 'Cement')!;
+    expect(cement.actualQuantity).toBe(4200);
+    expect(cement.conversionStatus).toBe('NOT_APPLICABLE');
+    expect(cement.cubicMeters).toBeNull();
+  });
+
   it('Water needs no conversion', () => {
     const agg = svc.buildMaterialAggregates([makeMaterial()], MASTER_MATERIALS);
     const water = agg.find(a => a.material === 'Water');
-    expect(water?.conversionStatus).toBe('OK');
-    expect(water?.cubicMeters).toBe(0);
+    expect(water?.conversionStatus).toBe('NOT_APPLICABLE');
+    expect(water?.cubicMeters).toBeNull();
   });
 
   // ─── Quality three-sample regressions 11–16 ────────────────────────────────

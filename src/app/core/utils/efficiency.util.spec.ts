@@ -47,3 +47,14 @@ describe('EfficiencyUtil', () => {
     expect(result.timeEfficiency).toBe(100);
   });
 });
+
+describe('Efficiency baseline characterization — factory confirmation pending', () => {
+ it('keeps the 390-minute baseline per provided entry, weighted by available minutes', () => {
+  const result = EfficiencyUtil.calculateAggregateEfficiency([
+   {overtimeHours:0,downtimeMinutes:30},{overtimeHours:1.5,downtimeMinutes:60}
+  ]);
+  expect(result.totalAvailableMinutes).toBe(870);
+  expect(result.totalActualRunMinutes).toBe(780);
+  expect(result.timeEfficiency).toBeCloseTo(780/870*100,8);
+ });
+});

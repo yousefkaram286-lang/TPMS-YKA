@@ -1,3 +1,4 @@
+import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
@@ -69,6 +70,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
     EmptyStateComponent
   ],
   template: `
+    <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="materials-container">
       <app-page-header
         [title]="translation.translate('materials.title')"
@@ -156,18 +158,17 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                       <td><span class="font-medium">{{ item.get('materialName')?.value }}</span></td>
                       <td>{{ unitLabel(item.get('unit')?.value) }}</td>
                       <td>
-                        <span>{{ formatPerMix(item.get('perMixStandard')?.value) }}</span>
-                        <span *ngIf="!item.get('perMixStandard')?.value" class="text-muted">—</span>
+                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('perMixStandard')?.value) }}</span>
                       </td>
                       <td>
                         <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onPerMixChange(i)" [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched" min="0" placeholder="0">
                       </td>
-                      <td>{{ formatPerMix(item.get('theoreticalQuantity')?.value) }}</td>
+                      <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('theoreticalQuantity')?.value) }}</ng-container></td>
                       <td>
                         <span class="font-bold">{{ formatPerMix(item.get('actualQuantity')?.value) }}</span>
                       </td>
                       <td>
-                        <span class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
+                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
                           {{ (item.get('variance')?.value > 0 ? '+' : '') + formatPerMix(item.get('variance')?.value) }}
                         </span>
                       </td>
@@ -175,13 +176,13 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                         <span *ngIf="item.get('dimensionOk')?.value">{{ item.get('unitCost')?.value | number:'1.2-4' }} / {{ unitLabel(item.get('unit')?.value) }}</span>
                         <span *ngIf="!item.get('dimensionOk')?.value" class="text-muted" [title]="translation.translate('materials.cost.notCompatibleTitle')">{{ translation.translate('materials.cost.na') }}</span>
                       </td>
-                      <td>{{ item.get('totalCost')?.value | number:'1.2-2' }}</td>
+                      <td><ng-container *ngIf="presentation.itemCost(item.value) !== null; else notConfigured">{{ item.get('totalCost')?.value | number:'1.2-2' }}</ng-container></td>
                     </tr>
                   </tbody>
                   <tfoot>
                     <tr>
                       <td colspan="8" class="text-right font-medium">{{ translation.translate('materials.totalCost') }}</td>
-                      <td class="font-bold text-lg text-primary">{{ getTotalCost() | number:'1.2-2' }}</td>
+                      <td class="font-bold text-lg text-primary"><ng-container *ngIf="displayTotalCost() !== null; else notConfigured">{{ displayTotalCost() | number:'1.2-2' }}</ng-container></td>
                     </tr>
                   </tfoot>
                 </table>
@@ -250,7 +251,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                 <ng-container matColumnDef="totalCost">
                   <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.table.totalCost') }} </th>
                   <td mat-cell *matCellDef="let element">
-                    <span class="cost-badge">{{element.totalCost | number:'1.2-2'}}</span>
+                    <span class="cost-badge"><ng-container *ngIf="presentation.recordCost(element) !== null; else notConfigured">{{presentation.recordCost(element) | number:'1.2-2'}}</ng-container></span>
                   </td>
                 </ng-container>
 
@@ -653,6 +654,8 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
   `]
 })
 export class MaterialsComponent implements OnInit {
+  readonly presentation = MaterialPresentationUtil;
+
   readonly translation = inject(TranslationService);
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
@@ -941,6 +944,8 @@ export class MaterialsComponent implements OnInit {
     if (value === null || value === undefined || Number.isNaN(value)) return '0';
     return Number.isInteger(value) ? String(value) : Number(value.toFixed(2)).toString();
   }
+
+  displayTotalCost(): number | null { return this.presentation.itemsCost(this.materials.getRawValue()); }
 
   getTotalCost(): number {
     const costs = this.materials.controls.map(ctrl => ctrl.get('totalCost')?.value || 0);

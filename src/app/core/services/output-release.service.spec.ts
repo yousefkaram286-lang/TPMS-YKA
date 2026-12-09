@@ -1,3 +1,5 @@
+import { SupabaseService } from './supabase.service';
+import { storageQueryAdapter } from '../testing/storage-query-adapter';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
 
@@ -138,7 +140,8 @@ describe('OutputReleaseService', () => {
     TestBed.configureTestingModule({
       providers: [
         OutputReleaseService,
-        { provide: StorageService, useValue: mockStorage as unknown as StorageService }
+        { provide: StorageService, useValue: mockStorage as unknown as StorageService },
+        { provide: SupabaseService, useValue: { client: storageQueryAdapter(mockStorage as unknown as StorageService) } }
       ]
     });
     const svc = TestBed.inject(OutputReleaseService);

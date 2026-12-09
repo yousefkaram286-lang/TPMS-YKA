@@ -6,7 +6,9 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "start:isolated": "ng serve --configuration isolated --host localhost --port 4300",
+    "test:safe": "ng test --watch=false --karma-config karma.safe.conf.cjs"
   },
   "private": true,
   "dependencies": {

@@ -129,7 +129,7 @@ describe('ReportService', () => {
       spyOn(doc, 'save').and.stub();
       return doc;
     });
-  });
+  }, 30000); // Cold-loading the embedded font/PDF libraries can exceed Jasmine's 5-second default.
 
   describe('on-demand export dependencies', () => {
     it('loads PDF libraries only when requested and reuses the loaded dependencies', async () => {
@@ -302,5 +302,39 @@ describe('ReportService', () => {
       const registeredFonts = doc.getFontList();
       expect(registeredFonts['Amiri']).toBeDefined();
     });
+  });
+});
+
+describe('Report material configuration coverage', () => {
+  beforeEach(() => TestBed.configureTestingModule({providers:[ReportService]}));
+  for (const lang of ['en','ar'] as const) {
+    it('shows unknown snapshot costs/recipe values in ' + lang + ' and preserves real zero', () => {
+      const svc = TestBed.inject(ReportService) as any;
+      const translation = TestBed.inject(TranslationService);
+      translation.setLanguage(lang);
+      const rec = makeMaterial();
+      const p = {materials:[rec],products:PRODUCTS,lines:LINES,unitCostsMaster:[]} as unknown as ReportParams;
+      const first = rec.materials[0];
+      first.dimensionOk = false; first.unitCost = 0; first.totalCost = 0;
+      first.perMixStandard = 0; first.theoreticalQuantity = 0; first.variance = first.actualQuantity;
+      const snapshot = JSON.stringify(rec);
+      expect(svc.effectiveRecordCost(p, rec)).toBeNull();
+      expect(svc.fmtCurrency(null)).toBe(translation.t('reports.status.notConfigured'));
+      const body = svc.buildMaterialsBody(p)[0];
+      expect(body[6]).toBe(translation.t('reports.status.notConfigured'));
+      expect(body[8]).toBe('—'); expect(body[9]).toBe('—'); expect(body[10]).toBe('—');
+      expect(JSON.stringify(rec)).toBe(snapshot);
+      first.dimensionOk = true; first.perMixStandard = 10; first.theoreticalQuantity = 0; first.variance = 0;
+      expect(svc.effectiveRecordCost(p, rec)).toBe(0);
+      expect(svc.buildMaterialsBody(p)[0][10]).toBe('0.00');
+    });
+  }
+  it('does not present partial or demo-priced totals as complete', () => {
+    const svc = TestBed.inject(ReportService) as any, rec = makeMaterial();
+    rec.materials.push({...rec.materials[0],dimensionOk:false});
+    const p = {unitCostsMaster:[]} as unknown as ReportParams;
+    expect(svc.effectiveRecordCost(p,rec)).toBeNull();
+    rec.materials.pop(); p.unitCostsMaster = [{materialId:rec.materials[0].materialId,demo:true} as UnitCost];
+    expect(svc.effectiveRecordCost(p,rec)).toBeNull();
   });
 });

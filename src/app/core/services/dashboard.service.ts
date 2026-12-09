@@ -1,6 +1,8 @@
+import { MaterialVolumePreview, materialVolumePreview, NOT_APPLICABLE } from '../utils/material-volume.util';
+import { MaterialPresentationUtil } from '../utils/material-presentation.util';
 import { Injectable, inject } from '@angular/core';
-import { forkJoin, Observable, of } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { forkJoin, Observable, throwError } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 
 import { ProductionService } from './production.service';
 import { ProductionSessionService } from './production-session.service';
@@ -13,7 +15,7 @@ import { ProductService } from './product.service';
 import { ShiftService } from './shift.service';
 import { LineService } from './line.service';
 import { EfficiencyUtil } from '../utils/efficiency.util';
-import { MaterialConversionUtil, OK, CONFIGURATION_REQUIRED } from '../utils/material-conversion.util';
+import { CONFIGURATION_REQUIRED } from '../utils/material-conversion.util';
 import { QualityCalculationUtil } from '../utils/quality-calculation.util';
 import { getDefaultOperationalDate, parseLocalCalendarDate } from '../utils/date.util';
 
@@ -27,6 +29,17 @@ import { Line } from '../models/line.model';
 import { OutputRelease } from '../models/output-release.model';
 import { Material } from '../models/material.model';
 import { UnitCost } from '../models/unit-cost.model';
+
+export class DashboardLoadError extends Error {
+  readonly reason: 'permission' | 'authentication' | 'connection' | 'query';
+  constructor(readonly resource: keyof DashboardData, cause: any) {
+    super('Dashboard data could not be loaded: ' + resource);
+    this.name = 'DashboardLoadError';
+    this.reason = cause?.code === '42501' || cause?.status === 403 ? 'permission'
+      : cause?.status === 401 || cause?.code === 'PGRST301' ? 'authentication'
+      : cause instanceof TypeError || cause?.status === 0 ? 'connection' : 'query';
+  }
+}
 
 export type DatePreset = 'yesterday' | 'today' | 'last7' | 'last30' | 'thisMonth' | 'custom';
 
@@ -57,7 +70,7 @@ export interface DashboardStats {
   qualityPassed: number;
   qualityFailed: number;
   passRate: number;
-  totalCost: number;
+  totalCost: number | null;
   timeEfficiency: number;
 }
 
@@ -113,13 +126,13 @@ export interface LineStatusRow {
 export interface MaterialAggregate {
   material: string;
   unit: string;
-  theoreticalQuantity: number;
+  theoreticalQuantity: number | null;
   actualQuantity: number;
-  variance: number;
-  totalCost: number;
+  variance: number | null;
+  totalCost: number | null;
   /** Report/display-only kg → m³ preview using the configured factor. */
-  cubicMeters: number;
-  conversionStatus: typeof OK | typeof CONFIGURATION_REQUIRED;
+  cubicMeters: number | null;
+  conversionStatus: MaterialVolumePreview['status'];
 }
 
 export interface OperationalAlert {
@@ -242,17 +255,21 @@ export class DashboardService {
 
   loadAll(): Observable<DashboardData> {
     return forkJoin({
-      productions: this.productionService.getAll().pipe(catchError(() => of([] as Production[]))),
-      sessions:    this.productionSessionService.getAll().pipe(catchError(() => of([] as ProductionSession[]))),
-      materials:   this.materialsService.getAll().pipe(catchError(() => of([] as MaterialRecord[]))),
-      qualityTests: this.qualityService.getAll().pipe(catchError(() => of([] as QualityTest[]))),
-      releases:    this.outputReleaseService.getAll().pipe(catchError(() => of([] as OutputRelease[]))),
-      products:    this.productService.getAll().pipe(catchError(() => of([] as Product[]))),
-      shifts:      this.shiftService.getAll().pipe(catchError(() => of([] as Shift[]))),
-      lines:       this.lineService.getAll().pipe(catchError(() => of([] as Line[]))),
-      materialsMaster: this.materialService.getAll().pipe(catchError(() => of([] as Material[]))),
-      unitCostsMaster: this.unitCostService.getAll().pipe(catchError(() => of([] as UnitCost[])))
+      productions: this.readResource('productions', this.productionService.getAll()),
+      sessions:    this.readResource('sessions', this.productionSessionService.getAll()),
+      materials:   this.readResource('materials', this.materialsService.getAll()),
+      qualityTests: this.readResource('qualityTests', this.qualityService.getAll()),
+      releases:    this.readResource('releases', this.outputReleaseService.getAll()),
+      products:    this.readResource('products', this.productService.getAll()),
+      shifts:      this.readResource('shifts', this.shiftService.getAll()),
+      lines:       this.readResource('lines', this.lineService.getAll()),
+      materialsMaster: this.readResource('materialsMaster', this.materialService.getAll()),
+      unitCostsMaster: this.readResource('unitCostsMaster', this.unitCostService.getAll())
     });
+  }
+
+  private readResource<T>(resource: keyof DashboardData, source: Observable<T>): Observable<T> {
+    return source.pipe(catchError(cause => throwError(() => new DashboardLoadError(resource, cause))));
   }
 
   filterData(data: DashboardData, range: DateRange): DashboardData {
@@ -294,7 +311,9 @@ export class DashboardService {
 
     const assessed = qualityPassed + qualityFailed;
     const passRate = assessed > 0 ? (qualityPassed / assessed) * 100 : 0;
-    const totalCost = filtered.materials.reduce((s, m) => s + (m.totalCost || 0), 0);
+    const totalCost = MaterialPresentationUtil.sum(filtered.materials.map(m =>
+      m.materials?.some(item => filtered.unitCostsMaster.some(c => c.materialId === item.materialId && c.demo === true))
+        ? null : MaterialPresentationUtil.recordCost(m)));
 
     // Calculate Efficiency
     const lineEntries: { overtimeHours?: number, downtimeMinutes?: number }[] = [];
@@ -397,21 +416,25 @@ export class DashboardService {
       (record.materials || []).forEach((item: MaterialTransactionItem) => {
         const key = item.materialName;
         const existing = map.get(key);
+        const standard = MaterialPresentationUtil.standardConfigured(item);
+        const theoretical = standard && Number.isFinite(item.theoreticalQuantity) ? item.theoreticalQuantity : null;
+        const variance = standard && Number.isFinite(item.variance) ? item.variance : null;
+        const cost = MaterialPresentationUtil.itemCost(item);
         if (existing) {
-          existing.theoreticalQuantity += item.theoreticalQuantity || 0;
+          existing.theoreticalQuantity = MaterialPresentationUtil.sum([existing.theoreticalQuantity, theoretical]);
           existing.actualQuantity      += item.actualQuantity || 0;
-          existing.variance            += item.variance || 0;
-          existing.totalCost           += item.totalCost || 0;
+          existing.variance = MaterialPresentationUtil.sum([existing.variance, variance]);
+          existing.totalCost = MaterialPresentationUtil.sum([existing.totalCost, cost]);
         } else {
           map.set(key, {
             material:            item.materialName,
             unit:                item.unit,
-            theoreticalQuantity: item.theoreticalQuantity || 0,
+            theoreticalQuantity: theoretical,
             actualQuantity:      item.actualQuantity || 0,
-            variance:            item.variance || 0,
-            totalCost:           item.totalCost || 0,
-            cubicMeters:         0,
-            conversionStatus:    OK
+            variance:            variance,
+            totalCost:           cost,
+            cubicMeters:         null,
+            conversionStatus:    NOT_APPLICABLE
           });
         }
       });
@@ -419,22 +442,10 @@ export class DashboardService {
 
     const aggregates = Array.from(map.values());
     aggregates.forEach(agg => {
-      // Report/display-only kg → m³ conversion. Water (L) needs no conversion.
-      if (agg.unit !== 'kg' || agg.actualQuantity <= 0) {
-        return;
-      }
-      const factor = this.conversionFactorByName(agg.material, materialsMaster);
-      if (factor != null) {
-        const res = MaterialConversionUtil.kgToM3(agg.actualQuantity, factor);
-        if (res.status === OK) {
-          agg.cubicMeters = res.cubicMeters;
-          agg.conversionStatus = OK;
-        } else {
-          agg.conversionStatus = CONFIGURATION_REQUIRED;
-        }
-      } else if (agg.material === 'Sand' || agg.material === 'Aggregate') {
-        agg.conversionStatus = CONFIGURATION_REQUIRED;
-      }
+      const preview = materialVolumePreview(agg.material, agg.unit, agg.actualQuantity,
+        this.conversionFactorByName(agg.material, materialsMaster));
+      agg.cubicMeters = preview.cubicMeters;
+      agg.conversionStatus = preview.status;
     });
 
     return aggregates;

@@ -1,3 +1,5 @@
+import { materialVolumePreview, NOT_APPLICABLE } from '../../core/utils/material-volume.util';
+import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
 import { Component, Inject, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
@@ -5,13 +7,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatTableModule } from '@angular/material/table';
 import { TranslationService } from '../../core/services/translation.service';
 import { MaterialRecord } from '../../core/models/material-record.model';
-import { MaterialConversionUtil } from '../../core/utils/material-conversion.util';
 
 @Component({
   selector: 'app-materials-details-dialog',
   standalone: true,
   imports: [CommonModule, MatDialogModule, MatButtonModule, MatTableModule],
   template: `
+    <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('materials.view.title') }}</h2>
       <mat-dialog-content>
@@ -52,7 +54,7 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
 
           <ng-container matColumnDef="standardPerMix">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.stdPerMix') }} </th>
-            <td mat-cell *matCellDef="let element"> {{element.perMixStandard || '—'}} {{ unitLabel(element.unit) }}{{ translation.translate('materials.unit.perMix') }} </td>
+            <td mat-cell *matCellDef="let element"> <ng-container *ngIf="presentation.standardConfigured(element); else notConfigured">{{element.perMixStandard}}</ng-container> {{ unitLabel(element.unit) }}{{ translation.translate('materials.unit.perMix') }} </td>
           </ng-container>
 
           <ng-container matColumnDef="actualPerMix">
@@ -62,7 +64,7 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
 
           <ng-container matColumnDef="theoretical">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.stdDaily') }} </th>
-            <td mat-cell *matCellDef="let element"> {{element.theoreticalQuantity || '—'}} {{ unitLabel(element.unit) }} </td>
+            <td mat-cell *matCellDef="let element"> <ng-container *ngIf="presentation.standardConfigured(element); else notConfigured">{{element.theoreticalQuantity}}</ng-container> {{ unitLabel(element.unit) }} </td>
           </ng-container>
 
           <ng-container matColumnDef="actual">
@@ -75,7 +77,7 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
           <ng-container matColumnDef="variance">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.variance') }} </th>
             <td mat-cell *matCellDef="let element">
-              <span class="variance-badge" [ngClass]="getVarianceClass(element.variance)">
+              <span *ngIf="presentation.standardConfigured(element); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(element.variance)">
                 {{ (element.variance > 0 ? '+' : '') + element.variance }} {{ unitLabel(element.unit) }}
               </span>
             </td>
@@ -84,8 +86,8 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
           <ng-container matColumnDef="cost">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.cost') }} </th>
             <td mat-cell *matCellDef="let element">
-              <span *ngIf="element.dimensionOk">{{element.totalCost | number:'1.2-2'}}</span>
-              <span *ngIf="!element.dimensionOk" class="text-muted" [title]="translation.translate('materials.cost.notCompatibleShort')">{{ translation.translate('materials.cost.na') }}</span>
+              <span *ngIf="presentation.itemCost(element) !== null">{{element.totalCost | number:'1.2-2'}}</span>
+              <span *ngIf="presentation.itemCost(element) === null" class="text-muted" [title]="translation.translate('materials.cost.notCompatibleShort')">{{ translation.translate('materials.cost.na') }}</span>
             </td>
           </ng-container>
 
@@ -95,7 +97,7 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
 
         <div class="total-section">
           <span class="total-label">{{ translation.translate('materials.totalCost') }}</span>
-          <span class="total-value">{{ data.record.totalCost | number:'1.2-2' }}</span>
+          <span class="total-value"><ng-container *ngIf="presentation.recordCost(data.record) !== null; else notConfigured">{{ presentation.recordCost(data.record) | number:'1.2-2' }}</ng-container></span>
         </div>
 
         <div class="conversion-note mt-3" *ngIf="conversionSummary">
@@ -166,6 +168,8 @@ import { MaterialConversionUtil } from '../../core/utils/material-conversion.uti
   `]
 })
 export class MaterialsDetailsDialogComponent {
+  readonly presentation = MaterialPresentationUtil;
+
   readonly translation = inject(TranslationService);
   columns: string[] = ['material', 'standardPerMix', 'actualPerMix', 'theoretical', 'actual', 'variance', 'cost'];
 
@@ -199,9 +203,10 @@ export class MaterialsDetailsDialogComponent {
     this.data.record.materials.forEach(item => {
       if (item.unit !== 'kg') return;
       const kgPerM3 = this.data.conversionFactors.get(item.materialId);
-      const res = MaterialConversionUtil.kgToM3(item.actualQuantity || 0, kgPerM3);
+      const res = materialVolumePreview(item.materialName, item.unit, item.actualQuantity || 0, kgPerM3);
+      if (res.status === NOT_APPLICABLE) return;
       if (res.status === 'OK') {
-        const m3 = Number(res.cubicMeters.toFixed(2));
+        const m3 = Number(res.cubicMeters!.toFixed(2));
         parts.push(`${item.materialName} ${(item.actualQuantity || 0)} ${kgLabel} → ${m3} m³`);
       } else {
         missing.push(`${item.materialName}: ${this.translation.translate('materials.view.conversion.missing')}`);
