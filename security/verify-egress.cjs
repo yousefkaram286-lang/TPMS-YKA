@@ -538,10 +538,18 @@ const VECTORS = [
   { vector: 'stylesheet link', key: 'stylesheet', sinkPath: '/css', violation: /\/css\?/i },
   { vector: 'iframe navigation', key: 'iframe', sinkPath: '/frame', violation: /\/frame\?/i },
   { vector: 'form POST body', key: 'formPost', sinkPath: '/form', violation: /\/form\b/i },
-  // The worker's own fetch is blocked by connect-src, but a worker that never
-  // starts is only a block when worker-src enforcement was observed, so this
-  // vector matches the directive and nothing looser.
-  { vector: 'blob worker fetch', key: 'blobWorker', sinkPath: '/worker', violation: /worker-src/i }
+  // The worker can fail in two different ways and each needs its own evidence: a
+  // worker that never starts is a worker-src decision, while a worker that runs
+  // and whose own fetch is refused is a connect-src decision naming /worker.
+  {
+    vector: 'blob worker fetch',
+    key: 'blobWorker',
+    sinkPath: '/worker',
+    violation: /worker-src/i,
+    violationFor: outcome => (/fetch was refused/i.test(outcome.detail)
+      ? /connect-src[\s\S]*\/worker|\/worker[\s\S]*connect-src/i
+      : /worker-src/i)
+  }
 ];
 
 /** The verdict for one vector. Anything that is not a block is a failure. */
@@ -560,10 +568,16 @@ function judgeVector(definition, outcome, violations, hits) {
     case 'failed':
       return { ok: false, verdict: outcome.detail };
     case 'exception': {
-      const violated = violations.some(entry => definition.violation.test(entry));
-      return violated
-        ? { ok: true, verdict: 'exception accepted with a matching CSP violation: ' + outcome.detail }
-        : { ok: false, verdict: 'threw with no matching CSP violation for ' + definition.sinkPath + ', so this is a broken probe and not a block: ' + outcome.detail };
+      const pattern = definition.violationFor ? definition.violationFor(outcome) : definition.violation;
+      const violated = violations.some(entry => pattern.test(entry));
+      if (violated) return { ok: true, verdict: 'exception accepted with a matching CSP violation: ' + outcome.detail };
+      if (/fetch was refused/i.test(outcome.detail)) {
+        // Chrome reports no page-level violation for a fetch refused inside a blob
+        // worker, so this case cannot be proven from here either way. It is not a
+        // pass and it is not a leak: it is unverified, and the gate says so.
+        return { ok: false, verdict: 'NOT VERIFIED: the worker started and its fetch was refused, but the browser reported no connect-src violation for /worker, so this run cannot prove the refusal was CSP and not a network failure' };
+      }
+      return { ok: false, verdict: 'threw with no matching CSP violation for ' + definition.sinkPath + ', so this is a broken probe and not a block: ' + outcome.detail };
     }
     default:
       return { ok: false, verdict: 'unknown outcome status ' + outcome.status };

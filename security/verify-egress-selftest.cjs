@@ -19,6 +19,9 @@
  *                        violation naming that vector            -> FAIL
  *   worker-startup-error | worker-fetch-noviolation             -> FAIL
  *   wrong-vector         an /xhr failure with only /sse violated -> FAIL
+ *   worker-fetch-unprovable  worker-src allows the blob and connect-src refuses
+ *                 the worker's fetch, which Chrome does not report as a page
+ *                 violation                                        -> FAIL, NOT VERIFIED
  *   unprotected   the page is served with no CSP header at all      -> FAIL, and the
  *                 listener records all 12 requests, which is what makes the
  *                 zero-hit result of a protected run meaningful
@@ -52,6 +55,12 @@ const PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>egress sel
 const isolatedHeaders = csp.headers('isolated');
 const unprotectedHeaders = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
 const protectedHeaders = { ...isolatedHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+// A policy that lets a blob worker start and still refuses its fetch: this is the
+// positive case the worker vector was missing.
+const workerFetchHeaders = {
+  ...protectedHeaders,
+  'Content-Security-Policy': String(isolatedHeaders['Content-Security-Policy']).replace("worker-src 'none'", 'worker-src blob:')
+};
 
 const CASES = [
   { name: 'baseline', headers: protectedHeaders, expectExit: 0, expect: [] },
@@ -74,8 +83,14 @@ const CASES = [
   { name: 'image-error-noviolation', headers: protectedHeaders, sabotage: 'image-error-noviolation', expectExit: 1, expect: ['image beacon: threw with no matching CSP violation'] },
   { name: 'script-error-noviolation', headers: protectedHeaders, sabotage: 'script-error-noviolation', expectExit: 1, expect: ['script tag: threw with no matching CSP violation'] },
   { name: 'worker-startup-error', headers: protectedHeaders, sabotage: 'worker-startup-error', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
-  { name: 'worker-fetch-noviolation', headers: protectedHeaders, sabotage: 'worker-fetch-noviolation', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
+  // A worker whose fetch was refused cannot be proven from the page log, so this
+  // case must end in NOT VERIFIED rather than in a block or a pass.
+  { name: 'worker-fetch-noviolation', headers: protectedHeaders, sabotage: 'worker-fetch-noviolation', expectExit: 1, expect: ['blob worker fetch: NOT VERIFIED'] },
   { name: 'wrong-vector', headers: protectedHeaders, sabotage: 'wrong-vector', expectExit: 1, expect: ['XMLHttpRequest: threw with no matching CSP violation'] },
+  // Chrome emits no page-level violation for a fetch refused inside a blob worker,
+  // so a worker that starts and is then refused cannot be proven from here. The
+  // gate must refuse to call it a block, which is what this case pins.
+  { name: 'worker-fetch-unprovable', headers: workerFetchHeaders, expectExit: 1, expect: ['NOT VERIFIED: the worker started and its fetch was refused'], expectHits: 0 },
   { name: 'unprotected', headers: unprotectedHeaders, expectExit: 1, expect: ['the request left the page'], expectHits: 12 }
 ];
 
@@ -109,6 +124,7 @@ function runVerifier(url, sabotage, sinkPort, debugPort, jsonPath) {
 
   const server = await serve(protectedHeaders);
   const unprotected = await serve(unprotectedHeaders);
+  const workerFetch = await serve(workerFetchHeaders);
   const protectedPort = server.address().port;
   const unprotectedPort = unprotected.address().port;
   const protectedUrl = `http://127.0.0.1:${protectedPort}/`;
@@ -122,7 +138,9 @@ function runVerifier(url, sabotage, sinkPort, debugPort, jsonPath) {
       const sinkPort = baseSinkPort + index;
       const debugPort = baseDebugPort + index;
       const jsonPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tpms-selftest-')), 'run.json');
-      const url = testCase.name === 'unprotected' ? unprotectedUrl : protectedUrl;
+      const url = testCase.name === 'unprotected' ? unprotectedUrl
+        : testCase.name === 'worker-fetch-unprovable' ? `http://127.0.0.1:${workerFetch.address().port}/`
+        : protectedUrl;
       const { code, output } = await runVerifier(url, testCase.sabotage, sinkPort, debugPort, jsonPath);
 
       const problems = [];
@@ -149,6 +167,7 @@ function runVerifier(url, sabotage, sinkPort, debugPort, jsonPath) {
   } finally {
     server.close();
     unprotected.close();
+    workerFetch.close();
   }
 
   console.log(`\n${rows.length - failed} of ${rows.length} negative-regression cases behaved as required`);
