@@ -315,7 +315,14 @@ describe('CSP response-header boundary', () => {
         start: finish => {
           const source = `fetch('${sink}/worker?secret=WORKERSECRET').then(() => postMessage('sent'), () => postMessage('blocked'));`;
           const worker = new child.win.Worker(child.win.URL.createObjectURL(new child.win.Blob([source], { type: 'text/javascript' })));
-          worker.onmessage = () => { finish('event', 'worker message'); worker.terminate(); };
+          worker.onmessage = event => {
+            // The worker reports what happened to its own fetch: 'sent' means the
+            // request left the worker, 'blocked: ...' means the worker's fetch was
+            // refused. They are different claims and need different evidence.
+            const data = String((event as MessageEvent).data);
+            finish('event', data === 'sent' ? 'worker sent' : `worker blocked: ${data}`);
+            worker.terminate();
+          };
           worker.onerror = () => { finish('event', 'worker-error'); worker.terminate(); };
         }
       }
@@ -326,20 +333,39 @@ describe('CSP response-header boundary', () => {
     // A failure is only a block with the browser's own violation for that exact
     // vector. The listener below remains the verdict; this is what stops a
     // browser-side failure from being read as proof the policy did its job.
+    //
+    // An error event is the same shape of claim: an XHR error, a WebSocket error,
+    // an EventSource error, a worker that failed to start and a worker whose own
+    // fetch was refused all look identical from the page. Each one needs the
+    // violation that names its own target, and a worker's fetch refusal is a
+    // connect-src decision about /worker, not a worker-src one.
     for (const { vector, settled } of results) {
-      if (settled.kind !== 'throw' && settled.kind !== 'rejection') continue;
-      expect(violationFor(vector.path, vector.directive))
-        .withContext(`${vector.name} failed ("${settled.detail}") and counts as a CSP block only with a ${vector.directive} violation naming ${vector.path}`)
+      const workerFetchRefused = vector.name === 'worker' && settled.detail.startsWith('worker blocked');
+      const errorEvent = settled.detail === 'error' && (vector.name === 'xhr' || vector.name === 'websocket' || vector.name === 'eventsource');
+      const workerStartupFailed = settled.detail === 'worker-error';
+      if (workerStartupFailed) {
+        // Chrome reports a blocked worker against the worker's own blob URL
+        // scheme, not against the path the worker would have fetched. The spec
+        // creates exactly one worker, so a worker-src block on a blob is the
+        // evidence for this instance; an unrelated worker-src entry would not be.
+        const blobViolation = violations.find(entry =>
+          (entry.effectiveDirective || entry.violatedDirective).includes('worker-src') && /^blob(:|$)/i.test(entry.blockedURI));
+        expect(blobViolation)
+          .withContext('worker.onerror fired and counts as a CSP block only with a worker-src violation for the worker\'s own blob URL')
+          .toBeDefined();
+        continue;
+      }
+      if (settled.kind !== 'throw' && settled.kind !== 'rejection' && !errorEvent && !workerFetchRefused) continue;
+      const directive = workerFetchRefused ? 'connect-src' : vector.directive;
+      expect(violationFor(vector.path, directive))
+        .withContext(`${vector.name} reported "${settled.detail}" and counts as a CSP block only with a ${directive} violation naming ${vector.path}`)
         .toBeDefined();
     }
 
-    // A worker that fails to start is not a worker-src block: a syntax error or a
-    // missing module produces the same event.
+    // A worker that reports "sent" is a leak whatever the listener saw later.
     const workerResult = results.find(entry => entry.vector.name === 'worker');
-    if (workerResult && workerResult.settled.detail === 'worker-error') {
-      expect(violationFor('/worker', 'worker-src') ?? violations.find(entry => (entry.effectiveDirective || entry.violatedDirective).includes('worker-src')))
-        .withContext('worker.onerror fired, which is a block only with evidence that worker-src was enforced')
-        .toBeDefined();
+    if (workerResult && workerResult.settled.detail === 'worker sent') {
+      expect(workerResult.settled.detail).withContext('the worker reported that its fetch went out').toBe('worker blocked');
     }
 
     // sendBeacon's return value is checked, not assumed: false means the request

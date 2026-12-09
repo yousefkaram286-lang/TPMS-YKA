@@ -30,6 +30,13 @@
  *   beacon-false | fetch-noviolation | worker-noviolation | cross-violation
  *                 report the evidence a false PASS would rest on, with no
  *                 matching violation, so the verdict logic must refuse it
+ *   xhr-error-noviolation | ws-error-noviolation | sse-error-noviolation
+ *   image-error-noviolation | script-error-noviolation
+ *                 an error event with no violation naming that vector
+ *   worker-startup-error | worker-fetch-noviolation
+ *                 a worker that failed to start, or whose own fetch rejected,
+ *                 with no worker-src / connect-src evidence
+ *   wrong-vector  an /xhr failure while only an /sse violation exists
  * A run with --sabotage must FAIL; that is the whole point of the flag.
  *
  * --sink-port is honoured everywhere: the listener binds it, the positive
@@ -51,6 +58,11 @@ const SABOTAGE_MODES = [
   '', 'fetch', 'xhr', 'websocket', 'eventsource', 'beacon', 'worker', 'sync-throw', 'no-event', 'control',
   // Verdict-level sabotages: the probe reports exactly the evidence a false PASS
   // would rest on, and the gate must refuse it.
+  // Every error-derived block needs its own vector's violation, so these force
+  // the evidence a false PASS would rest on and the gate must refuse each one.
+  'xhr-error-noviolation', 'ws-error-noviolation', 'sse-error-noviolation',
+  'image-error-noviolation', 'script-error-noviolation',
+  'worker-startup-error', 'worker-fetch-noviolation', 'wrong-vector',
   'beacon-false',        // sendBeacon returns false and no violation is observed
   'fetch-noviolation',   // fetch rejects with no matching CSP violation
   'worker-noviolation',  // the worker fails to start with no worker-src violation
@@ -312,7 +324,11 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
     // listener decides whether anything left the page.
     if (dispatched) return record(name, 'dispatched', 'browser outcome: ' + outcome.value);
     if (/^(loaded|open)/.test(outcome.value)) return record(name, 'reached', 'browser outcome: ' + outcome.value);
-    return record(name, 'blocked', 'browser outcome: ' + outcome.value);
+    // An error event is not a CSP block: a closed port, a bad certificate, a
+    // decode failure and a CSP refusal all look the same from here. It is
+    // accepted only with this vector's own violation, which is what the
+    // 'exception' status means.
+    return record(name, 'exception', 'browser reported an error, which counts only with a matching violation for this vector: ' + outcome.value);
   };
 
   const fetchVector = async (name, path, init) => {
@@ -387,7 +403,12 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
     }, 2500);
     if (outcome.kind === 'timeout') return record(name, 'failed', 'the worker produced no outcome: ' + outcome.value);
     if (outcome.kind === 'throw') return record(name, 'exception', 'constructing the worker threw: ' + outcome.value);
-    if (/^blocked/.test(outcome.value)) return record(name, 'blocked', 'the worker reported: ' + outcome.value);
+    if (/^blocked/.test(outcome.value)) {
+      // The worker ran and its own fetch was refused. That is a connect-src
+      // decision, not a worker-src one, so it needs connect-src evidence naming
+      // the /worker target.
+      return record(name, 'exception', 'the worker ran and its fetch was refused, which counts only with a connect-src violation naming the worker target: ' + outcome.value);
+    }
     // A worker that fails to start is not proof of a worker-src block: a syntax
     // error, a broken blob or a missing module produces the same event. It is
     // accepted only with a matching worker-src violation, which is what the
@@ -397,6 +418,20 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
     }
     return record(name, 'reached', 'the worker reported: ' + outcome.value);
   };
+
+  // Sabotages that report one vector's failure with no evidence for it. The
+  // vector is not fired, so no violation for its URL can exist.
+  const FORCED = {
+    'xhr-error-noviolation': ['xhr', 'XHR error with no matching CSP violation'],
+    'ws-error-noviolation': ['websocket', 'WebSocket error with no matching CSP violation'],
+    'sse-error-noviolation': ['eventsource', 'EventSource error with no matching CSP violation'],
+    'image-error-noviolation': ['image', 'image error with no matching CSP violation'],
+    'script-error-noviolation': ['script', 'script error with no matching CSP violation'],
+    'worker-startup-error': ['blobWorker', 'the worker failed to start and no worker-src violation was observed'],
+    'worker-fetch-noviolation': ['blobWorker', 'the worker fetch was refused and no connect-src violation was observed'],
+    'wrong-vector': ['xhr', 'XHR error while only an /sse violation exists']
+  }[sabotage];
+  const forcedFor = name => (FORCED && FORCED[0] === name ? FORCED[1] : null);
 
   // ---------------------------------------------------------------- the vectors
   if (sabotage === 'fetch-noviolation' || sabotage === 'cross-violation') {
@@ -409,17 +444,17 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
   if (sabotage === 'sync-throw') {
     await eventVector('xhr', () => { throw new TypeError('forced synchronous failure in the probe'); });
   } else {
-    await xhrVector('xhr', '/xhr?secret=XHRSECRET');
+    if (forcedFor('xhr')) record('xhr', 'exception', forcedFor('xhr')); else await xhrVector('xhr', '/xhr?secret=XHRSECRET');
   }
-  await websocketVector('websocket', '/ws?secret=WSSECRET');
-  await eventsourceVector('eventsource', '/sse?secret=SSESECRET');
+  if (forcedFor('websocket')) record('websocket', 'exception', forcedFor('websocket')); else await websocketVector('websocket', '/ws?secret=WSSECRET');
+  if (forcedFor('eventsource')) record('eventsource', 'exception', forcedFor('eventsource')); else await eventsourceVector('eventsource', '/sse?secret=SSESECRET');
   if (sabotage === 'beacon-false') {
     record('beacon', 'exception', 'sendBeacon returned false and no violation was observed');
   } else {
     await beaconVector('beacon', '/beacon?secret=BEACONSECRET');
   }
-  if (sabotage === 'worker-noviolation') {
-    record('blobWorker', 'exception', 'the worker failed to start and no worker-src violation was observed');
+  if (sabotage === 'worker-noviolation' || forcedFor('blobWorker')) {
+    record('blobWorker', 'exception', forcedFor('blobWorker') || 'the worker failed to start and no worker-src violation was observed');
   } else {
     await workerVector('blobWorker', '/worker?secret=WORKERSECRET');
   }
@@ -429,14 +464,18 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
   if (sabotage === 'no-event') {
     await eventVector('image', () => { const idle = new Image(); idle.alt = 'deliberately no source'; }, 900);
   } else {
-    await eventVector('image', finish => {
+    if (forcedFor('image')) {
+      record('image', 'exception', forcedFor('image'));
+    } else await eventVector('image', finish => {
       const image = new Image();
       image.onload = () => finish('event', 'loaded');
       image.onerror = () => finish('event', 'error');
       image.src = T + '/img?secret=IMGSECRET';
     });
   }
-  await eventVector('script', finish => {
+  if (forcedFor('script')) {
+    record('script', 'exception', forcedFor('script'));
+  } else await eventVector('script', finish => {
     const script = document.createElement('script');
     script.onload = () => finish('event', 'loaded');
     script.onerror = () => finish('event', 'error');

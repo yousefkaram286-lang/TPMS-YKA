@@ -15,6 +15,10 @@
  *   fetch-noviolation    fetch rejects with no violation            -> FAIL
  *   worker-noviolation   worker fails to start with no worker-src   -> FAIL
  *   cross-violation      a /fetch rejection while only /xhr violated -> FAIL
+ *   xhr/ws/sse/image/script-error-noviolation  an error event with no
+ *                        violation naming that vector            -> FAIL
+ *   worker-startup-error | worker-fetch-noviolation             -> FAIL
+ *   wrong-vector         an /xhr failure with only /sse violated -> FAIL
  *   unprotected   the page is served with no CSP header at all      -> FAIL, and the
  *                 listener records all 12 requests, which is what makes the
  *                 zero-hit result of a protected run meaningful
@@ -64,6 +68,14 @@ const CASES = [
   { name: 'fetch-noviolation', headers: protectedHeaders, sabotage: 'fetch-noviolation', expectExit: 1, expect: ['fetch GET: threw with no matching CSP violation'] },
   { name: 'worker-noviolation', headers: protectedHeaders, sabotage: 'worker-noviolation', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
   { name: 'cross-violation', headers: protectedHeaders, sabotage: 'cross-violation', expectExit: 1, expect: ['fetch GET: threw with no matching CSP violation'] },
+  { name: 'xhr-error-noviolation', headers: protectedHeaders, sabotage: 'xhr-error-noviolation', expectExit: 1, expect: ['XMLHttpRequest: threw with no matching CSP violation'] },
+  { name: 'ws-error-noviolation', headers: protectedHeaders, sabotage: 'ws-error-noviolation', expectExit: 1, expect: ['WebSocket: threw with no matching CSP violation'] },
+  { name: 'sse-error-noviolation', headers: protectedHeaders, sabotage: 'sse-error-noviolation', expectExit: 1, expect: ['EventSource: threw with no matching CSP violation'] },
+  { name: 'image-error-noviolation', headers: protectedHeaders, sabotage: 'image-error-noviolation', expectExit: 1, expect: ['image beacon: threw with no matching CSP violation'] },
+  { name: 'script-error-noviolation', headers: protectedHeaders, sabotage: 'script-error-noviolation', expectExit: 1, expect: ['script tag: threw with no matching CSP violation'] },
+  { name: 'worker-startup-error', headers: protectedHeaders, sabotage: 'worker-startup-error', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
+  { name: 'worker-fetch-noviolation', headers: protectedHeaders, sabotage: 'worker-fetch-noviolation', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
+  { name: 'wrong-vector', headers: protectedHeaders, sabotage: 'wrong-vector', expectExit: 1, expect: ['XMLHttpRequest: threw with no matching CSP violation'] },
   { name: 'unprotected', headers: unprotectedHeaders, expectExit: 1, expect: ['the request left the page'], expectHits: 12 }
 ];
 
