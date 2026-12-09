@@ -60,9 +60,11 @@ const PRODUCTION_DIRECTIVES = {
   // 'unsafe-hashes' is what makes a hash apply to an event-handler attribute;
   // without it the hash is ignored and the handler is blocked.
   'script-src-attr': ["'unsafe-hashes'", "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='"],
-  'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+  // No web fonts: the application ships system font stacks, so nothing outside
+  // this origin needs to be allowed for styles or fonts.
+  'style-src': ["'self'", "'unsafe-inline'"],
   'img-src': ["'self'", 'data:', 'blob:'],
-  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
+  'font-src': ["'self'", 'data:'],
   'connect-src': ["'self'", SUPABASE_URL, SUPABASE_REALTIME_URL],
   'media-src': ["'self'"],
   'worker-src': ["'none'"],

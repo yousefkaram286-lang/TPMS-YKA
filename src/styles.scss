@@ -53,9 +53,6 @@ $tpms-theme: mat.define-light-theme((
 @include mat.all-component-themes($tpms-theme);
 
 // Typography imports (Inter & Outfit)
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-@import url('https://fonts.googleapis.com/icon?family=Material+Icons');
-@import url('https://fonts.googleapis.com/icon?family=Material+Symbols+Outlined'); // For more modern icons if needed
 
 // CSS Reset & Base
 *, *::before, *::after {
@@ -77,12 +74,16 @@ html, body {
   transition: background-color var(--transition-theme), color var(--transition-theme);
 }
 
-// Arabic (RTL) typography — Cairo provides better Arabic glyph
-// coverage and shaping than Inter/Outfit for the UI text.
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap');
+// Arabic (RTL) typography.
+//
+// The application loads no web fonts. Google Fonts was imported here and in
+// index.html, and the production CSP (style-src 'self' 'unsafe-inline',
+// font-src 'self' data:) refused every one of those requests, so the faces never
+// arrived and each page load logged violations. These stacks use fonts the
+// operating system already has, which is what actually rendered before.
 
 [dir="rtl"] body {
-  font-family: 'Cairo', var(--font-sans) !important;
+  font-family: var(--font-arabic) !important;
 }
 
 // ── Background Effects (Subtle, Premium) ───────────────────────────────

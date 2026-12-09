@@ -141,6 +141,18 @@ for (const directory of ['src', 'security']) {
 }
 check('the Supabase URL appears only in security/app-config.cjs and its generated copy', duplicatedUrl.join(', '), '');
 
+// The document must not ask for anything outside this origin: the policy forbids
+// it, so a remote stylesheet or font in index.html is a request that can only
+// fail and log a violation. This is how the Google Fonts links survived.
+const indexHtml = fs.readFileSync(path.join(repo, 'src/index.html'), 'utf8');
+const remoteReferences = (indexHtml.match(/https?:\/\/[^"'\s>]+/g) ?? []).filter(url => !url.startsWith('http://www.w3.org'));
+check('index.html loads no asset from another origin', remoteReferences.join(', '), '');
+
+const styleSources = ['src/styles.scss', 'src/styles/_variables.scss', 'src/styles/_forms.scss', 'src/styles/_buttons.scss', 'src/styles/_animations.scss']
+  .filter(file => fs.existsSync(path.join(repo, file)))
+  .filter(file => /@import\s+url\(\s*['"]?https?:/i.test(fs.readFileSync(path.join(repo, file), 'utf8')));
+check('the stylesheets import no remote font or icon sheet', styleSources.join(', '), '');
+
 // ---------------------------------------------------------------- report
 for (const row of rows) console.log(`${row.ok ? 'OK  ' : 'FAIL'}  ${row.label}`);
 if (failures.length) {
