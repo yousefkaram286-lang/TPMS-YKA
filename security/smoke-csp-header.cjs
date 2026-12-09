@@ -7,10 +7,18 @@
  *
  *   npm run smoke:csp -- --url https://tpms.example.com/ --mode production
  *
- * It exits non-zero when the header is missing, when any directive differs from
- * security/csp-policy.cjs, or when the common security headers are missing. It
- * is deliberately independent of the app: it only looks at the HTTP response, so
- * it catches a host or proxy that strips or rewrites the header.
+ * It exits non-zero when:
+ *   - the response is not HTTP 200 (a 404 or a 500 that happens to carry the
+ *     right headers is a broken deployment, not a passing one);
+ *   - the content type is not text/html;
+ *   - the body is not the application document (no <app-root>, or it looks like
+ *     an error page), so a proxy or error page cannot pass as the app;
+ *   - the header is missing, any directive differs from security/csp-policy.cjs,
+ *     or the script-src-attr handler hash is wrong;
+ *   - the common security headers are missing;
+ *   - the served policy contains 'unsafe-eval' or a wildcard.
+ * It is deliberately independent of the app: it only looks at the HTTP response,
+ * so it catches a host or proxy that strips or rewrites the header.
  */
 const csp = require('./csp-policy.cjs');
 
@@ -41,6 +49,22 @@ const normalize = value => String(value).replace(/\s+/g, ' ').trim();
   }
 
   const problems = [];
+  const body = await response.text();
+
+  if (response.status !== 200) {
+    problems.push(`the document returned HTTP ${response.status}: a valid policy on an error or redirect page is not a working deployment`);
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!/text\/html/i.test(contentType)) {
+    problems.push(`the document content type is "${contentType || '(none)'}", not text/html`);
+  }
+  if (!/<app-root[\s>]/i.test(body)) {
+    problems.push('the response body has no <app-root> element, so it is not the application document (error page, proxy page or a static file)');
+  }
+  if (/<title>[^<]*(404|500|error|not found)/i.test(body)) {
+    problems.push('the response body looks like an error page');
+  }
+
   for (const [name, value] of Object.entries(expected)) {
     const actual = response.headers.get(name);
     if (!actual) { problems.push(`${name} is missing`); continue; }
@@ -54,7 +78,19 @@ const normalize = value => String(value).replace(/\s+/g, ' ').trim();
     if (cspHeader.includes(weak)) problems.push(`the served policy contains ${weak}`);
   }
 
-  console.log(`smoke test: ${url} (${response.status}) against the ${mode} policy`);
+  // The handler hash is tied to the build. A wrong one leaves the production app
+  // unstyled while every other directive still matches, so it gets its own message.
+  const attributeOf = policy => {
+    const match = /script-src-attr([^;]*)/i.exec(policy);
+    return match ? match[1].trim().toLowerCase() : '';
+  };
+  const servedAttribute = attributeOf(cspHeader);
+  const expectedAttribute = attributeOf(expected['Content-Security-Policy'] ?? '');
+  if (expectedAttribute && servedAttribute !== expectedAttribute) {
+    problems.push(`script-src-attr is "${servedAttribute || '(absent)'}", expected "${expectedAttribute}": the handler hash does not match this build`);
+  }
+
+  console.log(`smoke test: ${url} (HTTP ${response.status}, ${contentType || 'no content type'}, ${body.length} bytes) against the ${mode} policy`);
   if (problems.length) {
     console.log('RESULT: FAIL');
     for (const problem of problems) console.log(`  - ${problem}`);

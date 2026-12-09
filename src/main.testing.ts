@@ -1,8 +1,8 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { AppComponent } from './app/app.component';
 import { installSupabaseNetworkGuard } from './app/core/testing/network-guard';
+import { policyProblems } from './app/core/testing/csp-validation';
 import { testingAppConfig } from './app/testing/app.testing.config';
-import generatedPolicy from './app/core/testing/csp-policy.generated.json';
 
 /**
  * The security boundary for the isolated application is the Content-Security-Policy
@@ -11,78 +11,20 @@ import generatedPolicy from './app/core/testing/csp-policy.generated.json';
  * resources parsed from the head, and it cannot carry frame-ancestors.
  *
  * This check validates the VALUES of the policy, not just the presence of directive
- * names: a header can be present and still be too permissive. If any directive is
- * weaker than the isolated policy requires, the app refuses to start and names it.
+ * names, and it rejects a repeated directive rather than keeping one of the two: a
+ * header that names connect-src twice can allow an origin the reader never sees.
+ * If anything is weaker than the isolated policy requires, the app refuses to start
+ * and names it.
  *
- * The expectation is not a second table of directives kept in this file. It is the
- * canonical isolated policy itself, generated from security/csp-policy.cjs into
- * csp-policy.generated.json by `npm run csp:sync`, and re-checked against the policy
- * by `npm run verify:csp`. A directive that the canonical policy does not contain is
- * rejected too, so a header cannot be weakened by adding script-src-attr, style-src-elem
- * or any other override.
+ * The expectation is not a table of directives kept in this file. It is the canonical
+ * isolated policy, generated from security/csp-policy.cjs into
+ * csp-policy.generated.json by `npm run csp:sync` and re-checked against the policy by
+ * `npm run verify:csp`. The comparison itself lives in csp-validation.ts so the
+ * regression suite can exercise it without booting the application.
  *
  * The JavaScript transport guard installed below is defence in depth only, never
  * the boundary.
  */
-
-interface GeneratedPolicy {
-  isolated: { policy: string; directives: Record<string, string[]> };
-}
-
-/** The canonical isolated policy: the single source of truth, generated from security/csp-policy.cjs. */
-const CANONICAL: Record<string, string[]> =
-  (generatedPolicy as unknown as GeneratedPolicy).isolated.directives;
-
-function parsePolicy(policy: string): Record<string, string[]> {
-  const directives: Record<string, string[]> = {};
-  for (const part of policy.split(';')) {
-    const tokens = part.trim().split(/\s+/).filter(Boolean);
-    if (tokens.length) directives[tokens[0].toLowerCase()] = tokens.slice(1);
-  }
-  return directives;
-}
-
-function lowercase(directives: Record<string, string[]>): Record<string, string[]> {
-  const result: Record<string, string[]> = {};
-  for (const [name, values] of Object.entries(directives)) {
-    result[name.toLowerCase()] = values.map(value => value.toLowerCase());
-  }
-  return result;
-}
-
-/**
- * Returns every way the served policy is weaker than the canonical isolated policy.
- * A served directive may use fewer sources than the canonical one (stricter), never
- * a source the canonical policy does not have, and never a directive the canonical
- * policy does not define.
- */
-export function policyProblems(policy: string): string[] {
-  const problems: string[] = [];
-  const served = parsePolicy(policy.toLowerCase());
-  const canonical = lowercase(CANONICAL);
-
-  for (const [name, expected] of Object.entries(canonical)) {
-    const actual = served[name];
-    if (!actual) {
-      problems.push(`${name} is missing (expected "${expected.join(' ')}")`);
-      continue;
-    }
-    const extra = actual.filter(source => !expected.includes(source));
-    if (extra.length) {
-      problems.push(`${name} allows ${extra.join(' ')}, which the isolated policy does not ("${expected.join(' ')}")`);
-    }
-    if (!actual.length && expected.length) problems.push(`${name} has no sources`);
-  }
-
-  for (const [name, sources] of Object.entries(served)) {
-    if (!canonical[name]) {
-      problems.push(`${name} is not part of the isolated policy and could weaken it`);
-    }
-    if (sources.includes('*')) problems.push(`${name} contains a wildcard source`);
-  }
-
-  return problems;
-}
 
 function failClosed(reason: string): never {
   const panel = document.createElement('pre');

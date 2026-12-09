@@ -213,7 +213,11 @@ RESULT: PASS
 
 The probe passes only in that combination. If the navigation is ever blocked the
 probe fails, because then `network-isolation.md` would overstate the gap; if the
-image arrives the probe fails, because the policy was not in force.
+image arrives the probe fails, because the policy was not in force. The values it
+carries are synthetic markers written for the probe against a listener on
+127.0.0.1. The same mechanism is the real risk the documentation names: the URL a
+navigation goes to is chosen by the page, so a query string can carry data to
+another origin with no fetch and no form, and no response-header CSP stops that.
 
 ### The namespace is the control that does cover navigation (F1-07)
 

@@ -182,6 +182,8 @@ async function pageProbe(sinkOriginValue) {
   const T = sinkOriginValue;
   const results = {};
   const attempted = [];
+  const executed = [];
+  const thrown = [];
   const settle = (start, waitMs = 1600) => new Promise(resolve => {
     let done = false;
     const finish = value => { if (!done) { done = true; resolve(value); } };
@@ -189,9 +191,21 @@ async function pageProbe(sinkOriginValue) {
     setTimeout(() => finish('no-event'), waitMs);
   });
 
+  // A vector counts as attempted only once its task actually starts, and as
+  // executed only when it reaches a terminal browser outcome. A task that throws
+  // is recorded with the error and reported separately: under a correct policy a
+  // blocked fetch does throw (TypeError: Failed to fetch), so the caller decides
+  // whether the throw was a block, by looking for the matching CSP violation,
+  // or a broken probe.
   const run = async (name, task) => {
     attempted.push(name);
-    try { results[name] = await task(); } catch (error) { results[name] = 'threw: ' + error.message; }
+    try {
+      results[name] = await task();
+      executed.push(name);
+    } catch (error) {
+      results[name] = 'threw: ' + (error && error.message ? error.message : String(error));
+      thrown.push({ name, error: results[name] });
+    }
   };
 
   // A child document with its own window object (the guard is installed on the
@@ -292,7 +306,7 @@ async function pageProbe(sinkOriginValue) {
   });
 
   childFrame.remove();
-  return { results, attempted };
+  return { results, attempted, executed, thrown, childDocument: results.childDocument };
 }
 
 const VECTORS = [
@@ -383,11 +397,33 @@ const VECTORS = [
     if (page.screenshot) result.screenshot = page.screenshot;
     result.vectors = page.probe?.results ?? {};
     const attempted = page.probe?.attempted ?? [];
+    const executed = page.probe?.executed ?? [];
+    const thrown = page.probe?.thrown ?? [];
+    result.attempted = attempted;
+    result.executed = executed;
+    result.thrown = thrown;
     for (const [vector, key] of VECTORS) {
       if (!attempted.includes(key)) fail(`vector not attempted: ${vector}`);
+      else if (!executed.includes(key) && !thrown.some(item => item.name === key)) {
+        fail(`vector started but produced no outcome: ${vector}`);
+      }
+    }
+    if (page.probe?.childDocument !== 'ready') {
+      fail('the srcdoc child document was unavailable, so the connect and worker vectors did not run where they were meant to');
     }
 
-    // 3. Ground truth.
+    // 3. A throw is only acceptable when the browser blocked the request and said
+    //    so. An exception with no matching violation entry is a broken probe, not
+    //    evidence of isolation.
+    for (const item of thrown) {
+      const path = VECTORS.find(([, key]) => key === item.name)?.[2] ?? '';
+      const blocked = result.cspLogEntries.some(entry => path && entry.includes(path));
+      if (!blocked) {
+        fail(`vector ${item.name} threw an unexpected error and the browser logged no CSP violation for ${path || 'it'}: ${item.error}`);
+      }
+    }
+
+    // 4. Ground truth.
     result.sinkHits = takeHits();
     if (result.sinkHits.length) {
       fail(`the listener on port ${sinkPort} received ${result.sinkHits.length} request(s) from the page`);
@@ -421,7 +457,8 @@ const VECTORS = [
   } else if (result.control) {
     console.log(`\npositive control (page allowed to reach the listener): expected ${result.control.expected.join(', ')}, received ${result.control.received.length ? result.control.received.join(', ') : 'nothing'}`);
   }
-  console.log('\nconnect + worker vectors run in a srcdoc child (no page guard); markup vectors in the page');
+  console.log(`\nvectors: ${(result.attempted ?? []).length} attempted, ${(result.executed ?? []).length} executed, ${(result.thrown ?? []).length} threw`);
+  console.log('connect + worker vectors run in a srcdoc child (no page guard); markup vectors in the page');
   console.log('vector                         page result                 reached listener');
   for (const row of result.vectorTable) {
     console.log(`  ${row.vector.padEnd(28)} ${String(row.pageResult ?? 'not attempted').slice(0, 26).padEnd(27)} ${row.reachedListener ? 'YES' : 'no'}`);
