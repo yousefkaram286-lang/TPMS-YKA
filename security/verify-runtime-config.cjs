@@ -77,12 +77,14 @@ async function runCase(name, runtimeBody, expectation) {
   }
   const dom = await dumpDom();
   const panelPainted = /id="tpms-config-failure"/.test(dom);
+  const booted = /data-tpms-booted="true"/.test(dom);
   const title = (/<title>([^<]*)<\/title>/i.exec(dom) ?? [])[1] ?? '';
-  const ok = expectation === 'boot' ? !panelPainted : panelPainted;
-  const detail = `panel=${panelPainted} title="${title.trim()}" domBytes=${dom.length}`;
+  const ok = expectation === 'boot' ? (!panelPainted && booted) : (panelPainted && !booted);
+  const detail = `panel=${panelPainted} booted=${booted} title="${title.trim()}" domBytes=${dom.length}`;
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}: expected ${expectation}; ${detail}`);
   if (!ok) failures.push(`${name}: expected the application to ${expectation === 'boot' ? 'boot' : 'fail closed'}, got ${detail}`);
   if (!dom.length) failures.push(`${name}: the browser produced no document at all`);
+  if (expectation === 'boot' && !booted) failures.push(`${name}: the application did not set the boot marker, so a missing panel is not proof it started`);
   return { name, expectation, panelPainted, title: title.trim(), ok };
 }
 
