@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = 'https://ncjdluhagxordnxroofg.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_Hk2z_in3JEYqSLuR23zWXA_y7z9nNWm';
+const SUPABASE_KEY = 'REDACTED_SUPABASE_KEY';
 const FUNCTIONS_BASE_URL = `${SUPABASE_URL}/functions/v1`;
 
 @Injectable({
