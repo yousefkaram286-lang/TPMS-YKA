@@ -318,3 +318,44 @@ wrong. Measured result on this commit is in
   design. A browser page under that policy can still reach the Supabase project,
   which is what production is for; F1 is about the isolated environment and about
   the missing header in production, not about making production unable to work.
+
+## Revision 2: how the gates fail
+
+A check that cannot fail proves nothing, so both gates now have a negative test that
+runs them against a deliberately broken page.
+
+**`security/verify-egress.cjs`** records an explicit outcome for each of the twelve
+transports and only accepts a block:
+
+- `blocked` the browser produced the terminal outcome a block produces;
+- `exception` the call threw or rejected, accepted only when the browser logged a
+  CSP violation for that vector (a fetch rejection with no violation is a broken
+  probe, not a block);
+- `dispatched` the browser accepted the call but fires no distinguishing event (an
+  iframe fires `load` on a blocked frame, `sendBeacon` returns `true` even when
+  blocked); the listener is the ground truth for these;
+- `failed` a missing browser API, no terminal outcome within the window, or an
+  unexpected synchronous throw.
+
+Any `failed` outcome, any vector with no outcome, a child document that never
+reached a ready state, or a listener hit fails the run.
+
+```bash
+npm run verify:egress:selftest
+```
+
+serves pages the script controls and asserts the verdict of eleven cases: the
+canonical policy passes; removing `fetch`, `XMLHttpRequest`, `WebSocket`,
+`EventSource`, `sendBeacon` or `Worker`, forcing a synchronous `TypeError`, forcing
+a no-event timeout, and silencing the positive control each fail; and an
+unprotected page fails with all twelve requests recorded by the listener, which is
+what makes a zero-hit result from a protected page mean something.
+
+**`security/smoke-csp-header.cjs`** no longer compares the header with the
+repository's static handler hash. It extracts every inline `on*` attribute from the
+**served** HTML, hashes each one the way CSP does, and requires `script-src-attr` to
+list exactly those hashes, with `'unsafe-hashes'` present (without it a hash is
+ignored for an attribute). A document that ships a handler the policy does not list
+fails, a policy that lists a hash no handler produces fails, and a page with a
+correct header and a changed inline handler fails. That is the check that would
+have caught an unstyled production deploy.

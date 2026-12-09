@@ -252,3 +252,17 @@ command runs.
 NOT VERIFIED: the deployed-host form of this check. No host outside this machine
 was touched; the smoke test has never run against a real deployment, and it is
 the release gate that has to run there.
+
+## Revision 2: the verifier's own negative tests
+
+The verifier now refuses to pass unless every vector produced a terminal outcome it
+can justify, and `npm run verify:egress:selftest` proves the gate can fail: eleven
+cases, each served by the script itself, where the canonical policy must pass and
+every broken probe (missing `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,
+`sendBeacon`, `Worker`; a forced synchronous `TypeError`; a forced no-event timeout;
+a silent positive control) must exit non-zero. The eleventh case serves a page with
+no CSP header at all and requires twelve listener hits and exit 1, so the zero-hit
+result of a protected page is measured against a run that can leak.
+
+The positive control stays mandatory: `--no-control` fails the run rather than
+skipping it.
