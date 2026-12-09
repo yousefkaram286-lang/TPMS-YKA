@@ -138,3 +138,47 @@ configuration as a deployment review item, not as something this bundle
 release-gates. Nothing here requires the publishable key to be committed: the
 committed generated file carries an empty string, and both injection routes are
 validated without it.
+
+## Revision 4: the gate is bound to the artifact that is served
+
+The gate used to accept `--runtime-config` on its own word. Three reproductions
+showed what that meant: an external file holding a different (but valid) key from
+the one dist serves passed; a `<script src="runtime-config.js">` inside an HTML
+comment counted as a script tag; and a `dist/runtime-config.js` holding an
+`sb_secret_` key was never inspected when `--runtime-config` was omitted.
+
+Now:
+
+- the served `index.html` is parsed structurally, with comments removed first, and
+  attributes are read so `async`, `defer` and `type` can be judged;
+- the runtime script's `src` is resolved to a real file inside `dist`, and that
+  exact file is the one classified and hashed;
+- the file passed through `--runtime-config` must be byte-identical to the served
+  one, and its key must match;
+- every `runtime-config.js` in `dist` is classified whether or not the option was
+  given, and one the document never loads is a failure rather than a note;
+- async, defer, `type="module"`, a remote `src`, and more than one runtime script
+  are refused, because none of them proves execution before the Angular bundle;
+- when a release carries no runtime artifacts at all the runtime route is printed
+  as NOT VERIFIED and the PASS covers the build-time route only.
+
+`npm run verify:runtime-config` remains the proof that the browser executes the
+injected configuration: the same bundle boots with a valid runtime key and paints
+the fail-closed panel with none, a service-role JWT, or a documented example.
+
+## Revision 4: one validator means identical decisions
+
+Node's base64 decoder ignores characters it does not recognise and invents
+padding, so `header.eyJyb2xlIjoiYW5vbiJ9@.signature` decoded to a valid payload
+in Node while the browser's `atob` rejected it. Both validators now check each
+segment's base64url characters and length before decoding, and both inspect the
+same segments (header and payload; the signature must be present but is not
+decoded).
+
+Beyond the hand-written vectors, `security/generate-key-corpus.cjs` generates
+`src/app/core/config/supabase-key-corpus.json`: 81 deterministic mutations of a
+valid key and a valid JWT, including the reproduced case, wrong roles, malformed
+segments and placeholder names. The Node suite asserts the classifier matches the
+recorded verdicts and that the file is what the generator produces; the browser
+suite asserts the same verdicts. The two implementations now have to agree on 81
+cases rather than on a short list somebody chose.

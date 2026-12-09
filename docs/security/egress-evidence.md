@@ -310,3 +310,27 @@ and its CSP violation. The spec no longer claims that boundary on its own.
   `/xhr` violation exists). All four exit non-zero; see the selftest log.
 
 The twelve transport vectors and the mandatory positive control are unchanged.
+
+## Revision 4: no error event is a block on its own
+
+An XHR error, a WebSocket error, an EventSource error, a failed image, a failed
+script and a worker that will not start all look the same from the page: the
+browser fires an error and nothing else. `verify-egress.cjs` used to accept a
+`blocked` outcome without asking which directive was violated, and a worker whose
+own fetch was refused was reported as a block even with no `connect-src` evidence.
+
+Now every error-derived outcome is an `exception` and is accepted only with the
+violation that names that vector's own target. A worker that fails to start needs
+`worker-src`; a worker whose fetch was refused needs `connect-src` naming
+`/worker`. Eight new sabotages prove the gate refuses the evidence a false pass
+would rest on: an XHR, WebSocket, EventSource, image and script error with no
+violation, a worker startup error and a worker fetch refusal with no violation,
+and an `/xhr` failure while only an `/sse` violation exists. The listener stays
+the final ground truth, and the positive control and all twelve transport vectors
+are unchanged.
+
+`csp-boundary.spec.ts` follows the same rule. The worker's `onmessage` data is
+read, so `sent` and `blocked` are different claims; a refused worker fetch needs a
+`connect-src` violation naming `/worker`; `worker.onerror` needs a `worker-src`
+violation for the worker's own blob URL, which is what Chrome reports; and an XHR,
+WebSocket or EventSource error is accepted only with its own violation.
