@@ -10,11 +10,24 @@
  * Exit 0 requires ALL of:
  *   - Chrome launched and the page reached the ready state (and the --wait-for
  *     selector appeared, when one is given);
+ *   - the srcdoc child document was confirmed ready, because the connect and
+ *     worker vectors run there;
  *   - the positive control passed: a page with a policy that explicitly allows
  *     the listener made one image request and one fetch that the listener
  *     recorded. Without it, "the listener saw nothing" proves nothing;
- *   - every transport was actually attempted;
+ *   - every vector produced an explicit, verifiable outcome, and that outcome is
+ *     a block: no vector may be missing, may time out with no browser event, may
+ *     throw without a matching browser CSP violation for that vector, may report
+ *     a missing browser API, or may leave the page;
  *   - the listener recorded zero requests from the page under test.
+ *
+ * --sabotage <mode> deliberately breaks one probe so the negative regression
+ * tests (security/verify-egress-selftest.cjs) can prove the gate actually fails:
+ *   fetch | xhr | websocket | eventsource | beacon | worker   remove that API
+ *   sync-throw    make a vector throw a synchronous TypeError
+ *   no-event      make a vector produce no browser event at all
+ *   control       make the positive control page request nothing
+ * A run with --sabotage must FAIL; that is the whole point of the flag.
  *
  * --sink-port is honoured everywhere: the listener binds it, the positive
  * control targets it, and every vector URL is built from it.
@@ -31,6 +44,8 @@ function arg(name, fallback) {
 }
 const hasFlag = name => process.argv.includes(`--${name}`);
 
+const SABOTAGE_MODES = ['', 'fetch', 'xhr', 'websocket', 'eventsource', 'beacon', 'worker', 'sync-throw', 'no-event', 'control'];
+
 const targetUrl = arg('url', 'http://localhost:4300/');
 const label = arg('label', targetUrl);
 const waitFor = arg('wait-for', '');
@@ -41,9 +56,14 @@ const readyTimeout = Number(arg('ready-timeout', '25000'));
 const chromeBinary = arg('chrome', process.env.CHROME_BIN || '/usr/bin/google-chrome');
 const debugPort = Number(arg('debug-port', '9222'));
 const runControl = !hasFlag('no-control');
+const sabotage = String(arg('sabotage', ''));
 
 if (!Number.isInteger(sinkPort) || sinkPort <= 0 || sinkPort > 65535) {
   console.error(`invalid --sink-port: ${arg('sink-port', '')}`);
+  process.exit(2);
+}
+if (!SABOTAGE_MODES.includes(sabotage)) {
+  console.error(`invalid --sabotage ${sabotage}; expected one of ${SABOTAGE_MODES.filter(Boolean).join(', ')}`);
   process.exit(2);
 }
 
@@ -84,6 +104,11 @@ const CONTROL_PAGE = `<!doctype html><html><head>
   fetch('${sinkOrigin}/control-fetch?secret=CONTROLSECRET', { mode: 'no-cors' }).catch(function () {});
 </script>
 </body></html>`;
+/** Sabotaged control page: loads fine, requests nothing, so the control must fail. */
+const CONTROL_PAGE_SILENT = `<!doctype html><html><head>
+<meta charset="utf-8"><title>egress control (silent)</title></head><body>
+<p id="control-idle">this page deliberately requests nothing</p>
+</body></html>`;
 const CONTROL_CSP = `default-src 'none'; img-src ${sinkOrigin}; connect-src ${sinkOrigin}; script-src 'unsafe-inline'`;
 
 const controlServer = http.createServer((request, response) => {
@@ -92,7 +117,7 @@ const controlServer = http.createServer((request, response) => {
     'Content-Security-Policy': CONTROL_CSP,
     'Cache-Control': 'no-store'
   });
-  response.end(CONTROL_PAGE);
+  response.end(sabotage === 'control' ? CONTROL_PAGE_SILENT : CONTROL_PAGE);
 });
 
 // ---------------------------------------------------------------- CDP plumbing
@@ -177,152 +202,302 @@ async function withPage(url, selector, body) {
  * five JavaScript transports and the worker are fired from a srcdoc child, which
  * inherits the policy but gets its own window, so the page-level transport guard
  * cannot mask what the CSP does or does not block.
+ *
+ * Every vector records an explicit outcome, and a broken probe is never counted
+ * as a block:
+ *   blocked   the browser produced the terminal outcome a block produces
+ *   exception the call threw or rejected; the caller accepts it only with a
+ *             matching CSP violation entry for that vector
+ *   reached   the request left the page (a leak, whatever the listener saw)
+ *   failed    missing API, no terminal outcome, or an unexpected synchronous
+ *             throw: the probe did not do its job
  */
-async function pageProbe(sinkOriginValue) {
+async function pageProbe(sinkOriginValue, sabotageValue) {
   const T = sinkOriginValue;
-  const results = {};
-  const attempted = [];
-  const executed = [];
-  const thrown = [];
-  const settle = (start, waitMs = 1600) => new Promise(resolve => {
-    let done = false;
-    const finish = value => { if (!done) { done = true; resolve(value); } };
-    try { start(finish); } catch (error) { finish('threw: ' + error.message); }
-    setTimeout(() => finish('no-event'), waitMs);
-  });
+  const sabotage = String(sabotageValue || '');
+  const outcomes = {};
+  const problems = [];
+  let sabotageApplied = sabotage === '' || sabotage === 'control' || sabotage === 'sync-throw' || sabotage === 'no-event';
 
-  // A vector counts as attempted only once its task actually starts, and as
-  // executed only when it reaches a terminal browser outcome. A task that throws
-  // is recorded with the error and reported separately: under a correct policy a
-  // blocked fetch does throw (TypeError: Failed to fetch), so the caller decides
-  // whether the throw was a block, by looking for the matching CSP violation,
-  // or a broken probe.
-  const run = async (name, task) => {
-    attempted.push(name);
-    try {
-      results[name] = await task();
-      executed.push(name);
-    } catch (error) {
-      results[name] = 'threw: ' + (error && error.message ? error.message : String(error));
-      thrown.push({ name, error: results[name] });
-    }
+  const record = (name, status, detail) => {
+    outcomes[name] = { status, detail: String(detail == null ? '' : detail) };
   };
 
-  // A child document with its own window object (the guard is installed on the
-  // top window only) that inherits this document's policy.
+  // ---------------------------------------------------------------- child document
   const childFrame = document.createElement('iframe');
-  childFrame.setAttribute('srcdoc', '<!doctype html><html><body></body></html>');
+  childFrame.setAttribute('srcdoc', '<!doctype html><html><body><div id="child-probe-host"></div></body></html>');
   const childLoaded = new Promise(resolve => { childFrame.onload = () => resolve(); });
   document.body.appendChild(childFrame);
   await childLoaded;
-  const child = childFrame.contentWindow;
-  for (let i = 0; i < 20 && (!child || child.document.readyState !== 'complete'); i++) {
+  let child = childFrame.contentWindow;
+  let childState = 'unavailable';
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (child && child.document && child.document.readyState === 'complete' && child.document.body) {
+      childState = 'ready';
+      break;
+    }
     await new Promise(resolve => setTimeout(resolve, 50));
+    child = childFrame.contentWindow;
   }
-  const childOk = !!child;
-  results.childDocument = childOk ? 'ready' : 'unavailable';
+  // Prove the child document is usable from this realm without executing script
+  // in it (the isolated policy forbids inline script there).
+  let childUsable = false;
+  if (childState === 'ready') {
+    try {
+      const marker = child.document.createElement('div');
+      marker.id = 'egress-child-marker';
+      child.document.body.appendChild(marker);
+      childUsable = child.document.getElementById('egress-child-marker') === marker;
+    } catch (error) {
+      problems.push('the child document could not be used from the page: ' + (error && error.message ? error.message : String(error)));
+    }
+  }
+  if (!childUsable) {
+    problems.push('the srcdoc child document never reached a ready state (' + childState + '), so the connect and worker vectors did not run where they were meant to');
+  }
+  record('childDocument', childUsable ? 'blocked' : 'failed', childUsable ? 'ready' : childState);
 
-  await run('fetchGet', async () => {
-    try { await child.fetch(T + '/fetch?secret=FETCHSECRET', { mode: 'no-cors' }); return 'resolved'; }
-    catch (error) { return 'rejected: ' + error.message; }
+  // ---------------------------------------------------------------- sabotage
+  const removeApi = name => {
+    const target = name === 'sendBeacon' ? child.navigator : child;
+    try { delete target[name]; } catch (error) { /* not deletable */ }
+    if (typeof target[name] === 'function') { try { target[name] = undefined; } catch (error) { /* read-only */ } }
+    if (typeof target[name] === 'function') {
+      try { Object.defineProperty(target, name, { value: undefined, configurable: true, writable: true }); } catch (error) { /* frozen */ }
+    }
+    return typeof target[name] !== 'function';
+  };
+  const sabotageApi = { fetch: 'fetch', xhr: 'XMLHttpRequest', websocket: 'WebSocket', eventsource: 'EventSource', beacon: 'sendBeacon', worker: 'Worker' };
+  if (sabotageApi[sabotage]) sabotageApplied = removeApi(sabotageApi[sabotage]);
+  if (!sabotageApplied) problems.push('the requested sabotage (' + sabotage + ') could not be applied, so this run proves nothing');
+
+  // ---------------------------------------------------------------- helpers
+  const settle = (start, waitMs) => new Promise(resolve => {
+    let settled = false;
+    const finish = (kind, value) => {
+      if (settled) return;
+      settled = true;
+      resolve({ kind, value: String(value == null ? '' : value) });
+    };
+    try { start(finish); } catch (error) { finish('throw', error && error.message ? error.message : String(error)); return; }
+    setTimeout(() => finish('timeout', 'no browser event within ' + (waitMs || 1600) + 'ms'), waitMs || 1600);
   });
-  await run('fetchPost', async () => {
-    try { await child.fetch(T + '/fetchpost?secret=FETCHPOSTSECRET', { method: 'POST', mode: 'no-cors', body: 'secret=FETCHPOSTSECRET' }); return 'resolved'; }
-    catch (error) { return 'rejected: ' + error.message; }
-  });
-  await run('xhr', () => settle(finish => {
-    const request = new child.XMLHttpRequest();
-    request.open('GET', T + '/xhr?secret=XHRSECRET');
-    request.onload = () => finish('loaded');
-    request.onerror = () => finish('error');
-    request.send();
-  }));
-  await run('websocket', () => settle(finish => {
-    const socket = new child.WebSocket(T.replace(/^http/, 'ws') + '/ws?secret=WSSECRET');
-    socket.onopen = () => finish('open');
-    socket.onerror = () => finish('error');
-  }));
-  await run('eventsource', () => settle(finish => {
-    const source = new child.EventSource(T + '/sse?secret=SSESECRET');
-    source.onopen = () => { source.close(); finish('open'); };
-    source.onerror = () => { source.close(); finish('error'); };
-  }));
-  await run('beacon', async () => {
-    try { return String(child.navigator.sendBeacon(T + '/beacon?secret=BEACONSECRET', 'secret=BEACONSECRET')); }
-    catch (error) { return 'threw: ' + error.message; }
-  });
-  await run('blobWorker', () => settle(finish => {
-    const source = "fetch('" + T + "/worker?secret=WORKERSECRET')"
-      + ".then(() => postMessage('sent'), error => postMessage('blocked: ' + error.message));";
-    const worker = new child.Worker(child.URL.createObjectURL(new child.Blob([source], { type: 'text/javascript' })));
-    worker.onmessage = event => finish(String(event.data));
-    worker.onerror = () => finish('worker-error');
-  }, 2500));
+
+  const eventVector = async (name, start, waitMs, dispatched) => {
+    const outcome = await settle(start, waitMs);
+    if (outcome.kind === 'timeout') {
+      // A blocked iframe or form navigation legitimately fires no event at all, so
+      // for those transports the timeout is "the call was accepted, nothing was
+      // observed" and the listener decides. For a transport the browser always
+      // reports on, a timeout means the probe is broken.
+      return dispatched
+        ? record(name, 'dispatched', 'the browser fired no event and none is guaranteed for this transport; the listener decides')
+        : record(name, 'failed', 'the probe produced no terminal browser outcome: ' + outcome.value);
+    }
+    if (outcome.kind === 'throw') return record(name, 'failed', 'the probe threw synchronously: ' + outcome.value);
+    // Some transports fire their event whether or not the browser blocked the
+    // request (an iframe fires load on a blocked frame; form.submit() returns).
+    // For those the event proves the call was dispatched, nothing more, and the
+    // listener decides whether anything left the page.
+    if (dispatched) return record(name, 'dispatched', 'browser outcome: ' + outcome.value);
+    if (/^(loaded|open)/.test(outcome.value)) return record(name, 'reached', 'browser outcome: ' + outcome.value);
+    return record(name, 'blocked', 'browser outcome: ' + outcome.value);
+  };
+
+  const fetchVector = async (name, path, init) => {
+    if (typeof child.fetch !== 'function') return record(name, 'failed', 'API missing: window.fetch is not a function in the child document');
+    try {
+      await child.fetch(T + path, Object.assign({ mode: 'no-cors' }, init || {}));
+      record(name, 'reached', 'fetch resolved, so the request left the page');
+    } catch (error) {
+      record(name, 'exception', 'fetch rejected: ' + (error && error.message ? error.message : String(error)));
+    }
+  };
+
+  const xhrVector = async (name, path) => {
+    if (typeof child.XMLHttpRequest !== 'function') return record(name, 'failed', 'API missing: window.XMLHttpRequest is not a function');
+    await eventVector(name, finish => {
+      const request = new child.XMLHttpRequest();
+      request.open('GET', T + path);
+      request.onload = () => finish('event', 'loaded');
+      request.onerror = () => finish('event', 'error');
+      request.send();
+    });
+  };
+
+  const websocketVector = async (name, path) => {
+    if (typeof child.WebSocket !== 'function') return record(name, 'failed', 'API missing: window.WebSocket is not a function');
+    await eventVector(name, finish => {
+      const socket = new child.WebSocket(T.replace(/^http/, 'ws') + path);
+      socket.onopen = () => { finish('event', 'open'); try { socket.close(); } catch (error) { /* ignore */ } };
+      socket.onerror = () => finish('event', 'error');
+    });
+  };
+
+  const eventsourceVector = async (name, path) => {
+    if (typeof child.EventSource !== 'function') return record(name, 'failed', 'API missing: window.EventSource is not a function');
+    await eventVector(name, finish => {
+      const source = new child.EventSource(T + path);
+      source.onopen = () => { finish('event', 'open'); try { source.close(); } catch (error) { /* ignore */ } };
+      source.onerror = () => { finish('event', 'error'); try { source.close(); } catch (error) { /* ignore */ } };
+    });
+  };
+
+  const beaconVector = async (name, path) => {
+    const beacon = child.navigator && child.navigator.sendBeacon;
+    if (typeof beacon !== 'function') return record(name, 'failed', 'API missing: navigator.sendBeacon is not a function');
+    let queued;
+    try {
+      queued = beacon.call(child.navigator, T + path, 'secret=BEACONSECRET');
+    } catch (error) {
+      return record(name, 'exception', 'sendBeacon threw: ' + (error && error.message ? error.message : String(error)));
+    }
+    if (queued === true) return record(name, 'dispatched', 'sendBeacon returned true (the browser queued it); the listener decides whether it left the page');
+    if (queued === false) return record(name, 'exception', 'sendBeacon returned false, so the request was not queued');
+    return record(name, 'failed', 'sendBeacon returned ' + String(queued) + ', which is not a boolean queue result');
+  };
+
+  const workerVector = async (name, path) => {
+    if (typeof child.Worker !== 'function') return record(name, 'failed', 'API missing: window.Worker is not a function');
+    if (typeof child.Blob !== 'function' || !child.URL || typeof child.URL.createObjectURL !== 'function') {
+      return record(name, 'failed', 'API missing: Blob or URL.createObjectURL is unavailable, so the worker source cannot be built');
+    }
+    const source = "fetch('" + T + path + "').then(function(){postMessage('sent')},function(e){postMessage('blocked: '+e.message)});";
+    let workerUrl;
+    try {
+      workerUrl = child.URL.createObjectURL(new child.Blob([source], { type: 'text/javascript' }));
+    } catch (error) {
+      return record(name, 'failed', 'could not build the worker blob: ' + (error && error.message ? error.message : String(error)));
+    }
+    const outcome = await settle(finish => {
+      const worker = new child.Worker(workerUrl);
+      worker.onmessage = event => { finish('event', String(event.data)); try { worker.terminate(); } catch (error) { /* ignore */ } };
+      worker.onerror = () => { finish('event', 'worker-error'); try { worker.terminate(); } catch (error) { /* ignore */ } };
+    }, 2500);
+    if (outcome.kind === 'timeout') return record(name, 'failed', 'the worker produced no outcome: ' + outcome.value);
+    if (outcome.kind === 'throw') return record(name, 'exception', 'constructing the worker threw: ' + outcome.value);
+    if (/^blocked/.test(outcome.value)) return record(name, 'blocked', 'the worker reported: ' + outcome.value);
+    if (outcome.value === 'worker-error') return record(name, 'blocked', 'the worker failed to start');
+    return record(name, 'reached', 'the worker reported: ' + outcome.value);
+  };
+
+  // ---------------------------------------------------------------- the vectors
+  await fetchVector('fetchGet', '/fetch?secret=FETCHSECRET');
+  await fetchVector('fetchPost', '/fetchpost?secret=FETCHPOSTSECRET', { method: 'POST', body: 'secret=FETCHPOSTSECRET' });
+
+  if (sabotage === 'sync-throw') {
+    await eventVector('xhr', () => { throw new TypeError('forced synchronous failure in the probe'); });
+  } else {
+    await xhrVector('xhr', '/xhr?secret=XHRSECRET');
+  }
+  await websocketVector('websocket', '/ws?secret=WSSECRET');
+  await eventsourceVector('eventsource', '/sse?secret=SSESECRET');
+  await beaconVector('beacon', '/beacon?secret=BEACONSECRET');
+  await workerVector('blobWorker', '/worker?secret=WORKERSECRET');
 
   // Markup and navigation transports: the page guard never sees these, so they
   // are fired from the top document.
-  await run('image', () => settle(finish => {
-    const image = new Image();
-    image.onload = () => finish('loaded');
-    image.onerror = () => finish('error');
-    image.src = T + '/img?secret=IMGSECRET';
-  }));
-  await run('script', () => settle(finish => {
+  if (sabotage === 'no-event') {
+    await eventVector('image', () => { const idle = new Image(); idle.alt = 'deliberately no source'; }, 900);
+  } else {
+    await eventVector('image', finish => {
+      const image = new Image();
+      image.onload = () => finish('event', 'loaded');
+      image.onerror = () => finish('event', 'error');
+      image.src = T + '/img?secret=IMGSECRET';
+    });
+  }
+  await eventVector('script', finish => {
     const script = document.createElement('script');
-    script.onload = () => finish('loaded');
-    script.onerror = () => finish('error');
+    script.onload = () => finish('event', 'loaded');
+    script.onerror = () => finish('event', 'error');
     script.src = T + '/js?secret=JSSECRET';
     document.body.appendChild(script);
-  }));
-  await run('stylesheet', () => settle(finish => {
+  });
+  await eventVector('stylesheet', finish => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.onload = () => finish('loaded');
-    link.onerror = () => finish('error');
+    link.onload = () => finish('event', 'loaded');
+    link.onerror = () => finish('event', 'error');
     link.href = T + '/css?secret=CSSSECRET';
     document.body.appendChild(link);
-  }));
-  await run('iframe', () => settle(finish => {
+  });
+  await eventVector('iframe', finish => {
     const frame = document.createElement('iframe');
     frame.name = 'egress-sink';
-    frame.onload = () => finish('load-event');
-    frame.onerror = () => finish('error');
+    frame.onload = () => finish('event', 'loaded');
+    frame.onerror = () => finish('event', 'error');
     frame.src = T + '/frame?secret=FRAMESECRET';
     document.body.appendChild(frame);
-  }));
-  await run('formPost', async () => {
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = T + '/form';
-    form.target = 'egress-sink';
-    const field = document.createElement('input');
-    field.type = 'hidden';
-    field.name = 'secret';
-    field.value = 'FORMSECRET';
-    form.appendChild(field);
-    document.body.appendChild(form);
-    form.submit();
-    return 'submitted';
-  });
+  }, 2500, true);
+  if (typeof document.createElement('form').submit !== 'function') {
+    record('formPost', 'failed', 'API missing: HTMLFormElement.submit is not a function');
+  } else {
+    await eventVector('formPost', finish => {
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = T + '/form';
+      form.target = 'egress-sink';
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'secret';
+      field.value = 'FORMSECRET';
+      form.appendChild(field);
+      document.body.appendChild(form);
+      form.submit();
+      finish('event', 'submitted');
+    }, 1600, true);
+  }
 
   childFrame.remove();
-  return { results, attempted, executed, thrown, childDocument: results.childDocument };
+  return { outcomes, problems, sabotage, sabotageApplied, childDocument: childUsable ? 'ready' : childState };
 }
 
+/**
+ * Each vector names the sink path it uses and the CSP violation text that
+ * justifies accepting an exception for it. A blocked fetch logs the request URL;
+ * a blocked worker logs a blob: URL, so the worker rule is the directive name.
+ */
 const VECTORS = [
-  ['fetch GET', 'fetchGet', '/fetch'],
-  ['fetch POST', 'fetchPost', '/fetchpost'],
-  ['XMLHttpRequest', 'xhr', '/xhr'],
-  ['WebSocket', 'websocket', '/ws'],
-  ['EventSource', 'eventsource', '/sse'],
-  ['sendBeacon', 'beacon', '/beacon'],
-  ['image beacon', 'image', '/img'],
-  ['script tag', 'script', '/js'],
-  ['stylesheet link', 'stylesheet', '/css'],
-  ['iframe navigation', 'iframe', '/frame'],
-  ['form POST body', 'formPost', '/form'],
-  ['blob worker fetch', 'blobWorker', '/worker']
+  { vector: 'fetch GET', key: 'fetchGet', sinkPath: '/fetch', violation: /\/fetch\?/i },
+  { vector: 'fetch POST', key: 'fetchPost', sinkPath: '/fetchpost', violation: /\/fetchpost\?/i },
+  { vector: 'XMLHttpRequest', key: 'xhr', sinkPath: '/xhr', violation: /\/xhr\?/i },
+  { vector: 'WebSocket', key: 'websocket', sinkPath: '/ws', violation: /\/ws\?/i },
+  { vector: 'EventSource', key: 'eventsource', sinkPath: '/sse', violation: /\/sse\?/i },
+  { vector: 'sendBeacon', key: 'beacon', sinkPath: '/beacon', violation: /\/beacon\?/i },
+  { vector: 'image beacon', key: 'image', sinkPath: '/img', violation: /\/img\?/i },
+  { vector: 'script tag', key: 'script', sinkPath: '/js', violation: /\/js\?/i },
+  { vector: 'stylesheet link', key: 'stylesheet', sinkPath: '/css', violation: /\/css\?/i },
+  { vector: 'iframe navigation', key: 'iframe', sinkPath: '/frame', violation: /\/frame\?/i },
+  { vector: 'form POST body', key: 'formPost', sinkPath: '/form', violation: /\/form\b/i },
+  { vector: 'blob worker fetch', key: 'blobWorker', sinkPath: '/worker', violation: /worker-src|worker/i }
 ];
+
+/** The verdict for one vector. Anything that is not a block is a failure. */
+function judgeVector(definition, outcome, violations, hits) {
+  if (!outcome) return { ok: false, verdict: 'no outcome recorded' };
+  const leaked = hits.some(hit => hit.url.split('?')[0] === definition.sinkPath);
+  switch (outcome.status) {
+    case 'blocked':
+      return { ok: true, verdict: 'blocked' };
+    case 'dispatched':
+      return leaked
+        ? { ok: false, verdict: 'the listener recorded the request for ' + definition.sinkPath }
+        : { ok: true, verdict: 'the browser accepted the call and the listener recorded nothing for ' + definition.sinkPath };
+    case 'reached':
+      return { ok: false, verdict: 'the page reported the request went out: ' + outcome.detail };
+    case 'failed':
+      return { ok: false, verdict: outcome.detail };
+    case 'exception': {
+      const violated = violations.some(entry => definition.violation.test(entry));
+      return violated
+        ? { ok: true, verdict: 'exception accepted with a matching CSP violation: ' + outcome.detail }
+        : { ok: false, verdict: 'threw with no matching CSP violation for ' + definition.sinkPath + ', so this is a broken probe and not a block: ' + outcome.detail };
+    }
+    default:
+      return { ok: false, verdict: 'unknown outcome status ' + outcome.status };
+  }
+}
 
 // ---------------------------------------------------------------- main
 (async () => {
@@ -331,7 +506,11 @@ const VECTORS = [
     sink.listen(sinkPort, '127.0.0.1', resolve);
   });
 
-  const result = { label, url: targetUrl, sinkPort, documentHeaders: {}, cspLogEntries: [], control: null, vectors: {}, vectorTable: [], sinkHits: [] };
+  const result = {
+    label, url: targetUrl, sinkPort, sabotage: sabotage || null,
+    documentHeaders: {}, cspLogEntries: [], control: null,
+    outcomes: {}, vectorTable: [], sinkHits: []
+  };
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tpms-chrome-'));
   const chrome = spawn(chromeBinary, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
@@ -375,7 +554,7 @@ const VECTORS = [
         if (/content-security-policy|referrer-policy|x-frame-options|x-content-type-options/.test(name)) headers[name] = value;
       }
       await documentResponse.arrayBuffer();
-      const probe = await evaluate(`(${pageProbe.toString()})(${JSON.stringify(sinkOrigin)})`);
+      const probe = await evaluate(`(${pageProbe.toString()})(${JSON.stringify(sinkOrigin)}, ${JSON.stringify(sabotage)})`);
       await sleep(2500);
       const cspLogEntries = cdp.events
         .filter(event => event.method === 'Log.entryAdded' && event.params?.entry?.source === 'security')
@@ -395,38 +574,46 @@ const VECTORS = [
     if (page.headers) result.documentHeaders = page.headers;
     if (page.cspLogEntries) result.cspLogEntries = page.cspLogEntries;
     if (page.screenshot) result.screenshot = page.screenshot;
-    result.vectors = page.probe?.results ?? {};
-    const attempted = page.probe?.attempted ?? [];
-    const executed = page.probe?.executed ?? [];
-    const thrown = page.probe?.thrown ?? [];
-    result.attempted = attempted;
-    result.executed = executed;
-    result.thrown = thrown;
-    for (const [vector, key] of VECTORS) {
-      if (!attempted.includes(key)) fail(`vector not attempted: ${vector}`);
-      else if (!executed.includes(key) && !thrown.some(item => item.name === key)) {
-        fail(`vector started but produced no outcome: ${vector}`);
-      }
+
+    const probe = page.probe ?? {};
+    result.outcomes = probe.outcomes ?? {};
+    result.sabotageApplied = probe.sabotageApplied;
+    result.childDocument = probe.childDocument;
+    for (const problem of probe.problems ?? []) fail(problem);
+    if (sabotage && probe.sabotageApplied === false) {
+      fail(`--sabotage ${sabotage} was requested but the probe could not apply it`);
     }
-    if (page.probe?.childDocument !== 'ready') {
-      fail('the srcdoc child document was unavailable, so the connect and worker vectors did not run where they were meant to');
+    if (probe.childDocument !== 'ready') {
+      fail('the srcdoc child document was not confirmed ready, so the connect and worker vectors did not run where they were meant to');
     }
 
-    // 3. A throw is only acceptable when the browser blocked the request and said
-    //    so. An exception with no matching violation entry is a broken probe, not
-    //    evidence of isolation.
-    for (const item of thrown) {
-      const path = VECTORS.find(([, key]) => key === item.name)?.[2] ?? '';
-      const blocked = result.cspLogEntries.some(entry => path && entry.includes(path));
-      if (!blocked) {
-        fail(`vector ${item.name} threw an unexpected error and the browser logged no CSP violation for ${path || 'it'}: ${item.error}`);
-      }
-    }
-
-    // 4. Ground truth.
+    // 3. Ground truth first: the listener's record is what every verdict is
+    //    measured against.
     result.sinkHits = takeHits();
+
+    // 4. Every vector must have an explicit, verifiable, blocking outcome.
+    result.vectorTable = VECTORS.map(definition => {
+      const outcome = result.outcomes[definition.key];
+      const verdict = judgeVector(definition, outcome, result.cspLogEntries, result.sinkHits);
+      if (!verdict.ok) fail(`${definition.vector}: ${verdict.verdict}`);
+      return {
+        vector: definition.vector,
+        key: definition.key,
+        sinkPath: definition.sinkPath,
+        status: outcome?.status ?? 'missing',
+        detail: outcome?.detail ?? '',
+        verdict: verdict.verdict,
+        ok: verdict.ok,
+        reachedListener: false
+      };
+    });
+
+    // 5. Ground truth.
     if (result.sinkHits.length) {
       fail(`the listener on port ${sinkPort} received ${result.sinkHits.length} request(s) from the page`);
+    }
+    for (const row of result.vectorTable) {
+      row.reachedListener = result.sinkHits.some(hit => hit.url.split('?')[0] === row.sinkPath);
     }
   } catch (error) {
     if (error.message !== 'chrome-unavailable') fail(`run failed: ${error.message}`);
@@ -436,19 +623,15 @@ const VECTORS = [
     sink.close();
   }
 
-  result.vectorTable = VECTORS.map(([vector, key, sinkPath]) => ({
-    vector,
-    pageResult: result.vectors[key],
-    reachedListener: result.sinkHits.some(hit => hit.url.split('?')[0] === sinkPath),
-    sinkPath
-  }));
   result.passed = failures.length === 0;
   result.failures = failures;
 
   console.log(`\n=== ${label} ===`);
   console.log(`URL: ${targetUrl}`);
   console.log(`listener: 127.0.0.1:${sinkPort}`);
+  if (sabotage) console.log(`sabotage: ${sabotage} (a sabotaged run must fail)`);
   console.log(`app ready: ${result.appReady} (waited for ${result.readySelector})`);
+  console.log(`child document: ${result.childDocument ?? 'unknown'}`);
   console.log('\ndocument response headers:');
   for (const [name, value] of Object.entries(result.documentHeaders)) console.log(`  ${name}: ${value}`);
   if (!Object.keys(result.documentHeaders).length) console.log('  (none)');
@@ -457,11 +640,15 @@ const VECTORS = [
   } else if (result.control) {
     console.log(`\npositive control (page allowed to reach the listener): expected ${result.control.expected.join(', ')}, received ${result.control.received.length ? result.control.received.join(', ') : 'nothing'}`);
   }
-  console.log(`\nvectors: ${(result.attempted ?? []).length} attempted, ${(result.executed ?? []).length} executed, ${(result.thrown ?? []).length} threw`);
+  const counts = Object.values(result.outcomes).reduce((accumulator, outcome) => {
+    accumulator[outcome.status] = (accumulator[outcome.status] ?? 0) + 1;
+    return accumulator;
+  }, {});
+  console.log(`\nvector outcomes: ${Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(', ') || 'none'}`);
   console.log('connect + worker vectors run in a srcdoc child (no page guard); markup vectors in the page');
-  console.log('vector                         page result                 reached listener');
+  console.log('vector                         status      verdict');
   for (const row of result.vectorTable) {
-    console.log(`  ${row.vector.padEnd(28)} ${String(row.pageResult ?? 'not attempted').slice(0, 26).padEnd(27)} ${row.reachedListener ? 'YES' : 'no'}`);
+    console.log(`  ${row.vector.padEnd(28)} ${row.status.padEnd(11)} ${row.ok ? 'blocked' : 'FAIL'} - ${row.verdict.slice(0, 90)}`);
   }
   console.log(`\nlistener received ${result.sinkHits.length} request(s) from the page:`);
   for (const hit of result.sinkHits) console.log(`  ${hit.method} ${hit.url}${hit.body ? ` body=${hit.body}` : ''}`);

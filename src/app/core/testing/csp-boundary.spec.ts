@@ -1,5 +1,6 @@
 import { guardedWorkerSource } from './network-guard';
 import generatedPolicy from './csp-policy.generated.json';
+import { parsePolicy, policyProblems } from './csp-validation';
 
 /**
  * Proves the security boundary is a real response header, and that no transport
@@ -11,6 +12,11 @@ import generatedPolicy from './csp-policy.generated.json';
  * received through a same-origin endpoint. A blocked request that produces no
  * securitypolicyviolation event is still blocked; a request that got out is
  * recorded even if the page reports nothing.
+ *
+ * The policy is parsed by the shared parser in csp-validation.ts, the same one
+ * the isolated boot check uses. A local parser here would be a second
+ * implementation that could quietly disagree, and the previous one overwrote a
+ * repeated directive with whichever came last.
  */
 const SINK_RESET = '/__egress-sink/reset';
 const SINK_HITS = '/__egress-sink/hits';
@@ -27,15 +33,6 @@ const CANONICAL_KARMA: Record<string, string[]> =
 interface SinkState { hits: Array<{ method: string; url: string; body: string }>; operational: boolean; port: number }
 interface ChildDocument { frame: HTMLIFrameElement; win: Window & typeof globalThis; doc: Document }
 
-function policyDirectives(policy: string): Record<string, string[]> {
-  const result: Record<string, string[]> = {};
-  for (const part of policy.split(';')) {
-    const tokens = part.trim().split(/\s+/).filter(Boolean);
-    if (tokens.length) result[tokens[0].toLowerCase()] = tokens.slice(1);
-  }
-  return result;
-}
-
 async function sinkRequest(path: string): Promise<SinkState> {
   const response = await fetch(path, { cache: 'no-store' });
   return response.json() as Promise<SinkState>;
@@ -50,7 +47,7 @@ async function openChildDocument(): Promise<ChildDocument> {
   await loaded;
   const win = frame.contentWindow as (Window & typeof globalThis) | null;
   if (!win) throw new Error('child document is unavailable');
-  for (let attempt = 0; attempt < 20 && win.document.readyState !== 'complete'; attempt++) {
+  for (let attempt = 0; attempt < 40 && (!win.document || win.document.readyState !== 'complete'); attempt++) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   return { frame, win, doc: win.document };
@@ -65,11 +62,14 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 20000;
 describe('CSP response-header boundary', () => {
   let policy = '';
   let directives: Record<string, string[]> = {};
+  let duplicates: string[] = [];
 
   beforeAll(async () => {
     const response = await fetch(location.href, { method: 'HEAD', cache: 'no-store' });
     policy = (response.headers.get('content-security-policy') ?? '').toLowerCase();
-    directives = policyDirectives(policy);
+    const parsed = parsePolicy(policy);
+    directives = parsed.directives;
+    duplicates = parsed.duplicates;
   });
 
   it('is served as an HTTP response header, not a meta tag', () => {
@@ -83,6 +83,26 @@ describe('CSP response-header boundary', () => {
     expect(Object.values(directives).flat()).not.toContain('*');
   });
 
+  it('serves every directive once, with no repeated directive to hide a weaker value', () => {
+    expect(duplicates).withContext('a repeated directive is not merged silently: browsers keep one of the two')
+      .toEqual([]);
+    expect(policyProblems(policy, CANONICAL_KARMA)).withContext('the served policy must be at least as strict as the canonical one').toEqual([]);
+  });
+
+  it('rejects a policy that names connect-src twice instead of keeping one of the values', () => {
+    const doubled = `${policy}; connect-src https://external.example`;
+    const parsed = parsePolicy(doubled);
+    expect(parsed.duplicates).withContext('the repeat must be recorded, not silently overwritten').toContain('connect-src');
+    expect(parsed.directives['connect-src']).withContext('the parser keeps the first value and reports the repeat; it never picks silently').toEqual(directives['connect-src']);
+    expect(policyProblems(doubled, CANONICAL_KARMA).join(' ')).toContain('connect-src appears more than once');
+  });
+
+  it('rejects a policy that drops a directive or widens one', () => {
+    const weakened = policy.replace(/connect-src[^;]*/i, 'connect-src *');
+    const problems = policyProblems(weakened, CANONICAL_KARMA).join(' ');
+    expect(problems).toContain('connect-src allows *');
+  });
+
   it('delivers no request to a listener on another port, for any transport', async () => {
     const state = await sinkRequest(SINK_RESET);
     expect(state.operational)
@@ -90,9 +110,20 @@ describe('CSP response-header boundary', () => {
       .toBeTrue();
     const sink = `http://127.0.0.1:${state.port}`;
 
-    // Reported evidence only: the browser events are logged, never asserted. A
-    // blocked request that produces no event is still blocked, and the verdict
-    // below comes from the listener.
+    const child = await openChildDocument();
+
+    // A missing browser API would make the transport untested rather than
+    // blocked, so it fails the spec instead of passing quietly.
+    expect(typeof child.win.fetch).withContext('window.fetch must exist for the fetch transport to be tested').toBe('function');
+    expect(typeof child.win.XMLHttpRequest).withContext('XMLHttpRequest must exist').toBe('function');
+    expect(typeof child.win.WebSocket).withContext('WebSocket must exist').toBe('function');
+    expect(typeof child.win.EventSource).withContext('EventSource must exist').toBe('function');
+    expect(typeof child.win.Worker).withContext('Worker must exist').toBe('function');
+    expect(typeof child.win.navigator.sendBeacon).withContext('navigator.sendBeacon must exist').toBe('function');
+
+    // Reported evidence only: the browser events are logged, never asserted as a
+    // verdict. A blocked request that produces no event is still blocked, and the
+    // verdict below comes from the listener.
     const violations: string[] = [];
     const onViolation = (event: Event): void => { violations.push((event as SecurityPolicyViolationEvent).effectiveDirective); };
     document.addEventListener('securitypolicyviolation', onViolation);
@@ -129,22 +160,26 @@ describe('CSP response-header boundary', () => {
     form.submit();
 
     // Transports the page guard does patch, fired from a document it does not.
-    const child = await openChildDocument();
-    const attempts: Array<() => void> = [
-      () => { void child.win.fetch(`${sink}/fetch?secret=FETCHSECRET`, { mode: 'no-cors' }).catch(() => undefined); },
-      () => { const xhr = new child.win.XMLHttpRequest(); xhr.open('GET', `${sink}/xhr?secret=XHRSECRET`); xhr.send(); },
-      () => { const socket = new child.win.WebSocket(`ws://127.0.0.1:${state.port}/ws?secret=WSSECRET`); socket.onerror = () => undefined; },
-      () => { const source = new child.win.EventSource(`${sink}/sse?secret=SSESECRET`); source.onerror = () => source.close(); },
-      () => { child.win.navigator.sendBeacon(`${sink}/beacon?secret=BEACONSECRET`, 'secret=BEACONSECRET'); },
-      () => {
-        const source = `fetch('${sink}/worker?secret=WORKERSECRET').then(() => postMessage('sent'), () => postMessage('blocked'));`;
-        const worker = new child.win.Worker(child.win.URL.createObjectURL(new child.win.Blob([source], { type: 'text/javascript' })));
-        worker.onmessage = () => worker.terminate();
-        worker.onerror = () => worker.terminate();
+    // A synchronous throw is only acceptable when the browser logged the matching
+    // violation; an unexpected exception is a broken probe, not a block.
+    const attempts: Array<{ name: string; directive: string; start: () => void }> = [
+      { name: 'fetch', directive: 'connect-src', start: () => { void child.win.fetch(`${sink}/fetch?secret=FETCHSECRET`, { mode: 'no-cors' }).catch(() => undefined); } },
+      { name: 'xhr', directive: 'connect-src', start: () => { const xhr = new child.win.XMLHttpRequest(); xhr.open('GET', `${sink}/xhr?secret=XHRSECRET`); xhr.onerror = () => undefined; xhr.send(); } },
+      { name: 'websocket', directive: 'connect-src', start: () => { const socket = new child.win.WebSocket(`ws://127.0.0.1:${state.port}/ws?secret=WSSECRET`); socket.onerror = () => undefined; } },
+      { name: 'eventsource', directive: 'connect-src', start: () => { const source = new child.win.EventSource(`${sink}/sse?secret=SSESECRET`); source.onerror = () => source.close(); } },
+      { name: 'beacon', directive: 'connect-src', start: () => { child.win.navigator.sendBeacon(`${sink}/beacon?secret=BEACONSECRET`, 'secret=BEACONSECRET'); } },
+      {
+        name: 'worker', directive: 'worker-src', start: () => {
+          const source = `fetch('${sink}/worker?secret=WORKERSECRET').then(() => postMessage('sent'), () => postMessage('blocked'));`;
+          const worker = new child.win.Worker(child.win.URL.createObjectURL(new child.win.Blob([source], { type: 'text/javascript' })));
+          worker.onmessage = () => worker.terminate();
+          worker.onerror = () => worker.terminate();
+        }
       }
     ];
+    const thrown: Array<{ name: string; directive: string; message: string }> = [];
     for (const attempt of attempts) {
-      try { attempt(); } catch { /* blocked synchronously by the browser */ }
+      try { attempt.start(); } catch (error) { thrown.push({ name: attempt.name, directive: attempt.directive, message: (error as Error).message }); }
     }
 
     // Fixed settle window, not a race: blocked requests never arrive, and a
@@ -153,6 +188,12 @@ describe('CSP response-header boundary', () => {
 
     document.removeEventListener('securitypolicyviolation', onViolation);
     console.info(`[csp] securitypolicyviolation directives observed: ${violations.length ? Array.from(new Set(violations)).join(', ') : 'none'}`);
+
+    for (const error of thrown) {
+      expect(violations)
+        .withContext(`${error.name} threw "${error.message}", which is only a block when the browser logged a ${error.directive} violation`)
+        .toContain(error.directive);
+    }
 
     const after = await sinkRequest(SINK_HITS);
     const received = after.hits.map(hit => `${hit.method} ${hit.url}${hit.body ? ` body=${hit.body}` : ''}`);
@@ -168,5 +209,6 @@ describe('CSP response-header boundary', () => {
 
   it('still reports the guard as installed, as defence in depth only', () => {
     expect(window.__tpmsNetworkGuardInstalled).toBeTrue();
+    expect(guardedWorkerSource).withContext('the guarded worker source exists but is not the boundary').toBeTruthy();
   });
 });
