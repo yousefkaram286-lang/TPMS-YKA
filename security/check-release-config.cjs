@@ -11,28 +11,36 @@
  * Exits non-zero when the release cannot authenticate, or would authenticate
  * with something that must never reach a browser:
  *   - the project URL is missing from security/app-config.cjs;
- *   - no publishable key is configured, at build time
- *     (TPMS_SUPABASE_PUBLISHABLE_KEY / the generated file) or at runtime
- *     (--runtime-config);
- *   - a configured key is a documented placeholder (REDACTED_SUPABASE_KEY,
- *     sb_publishable_EXAMPLE_REPLACE_ME, ...);
- *   - a configured key is an sb_secret_ key;
- *   - a configured key is a legacy JWT whose payload role is service_role, or
- *     any role other than anon, or a payload that does not decode;
- *   - the build-time key and the runtime key disagree;
- *   - with --dist: the bundle lacks the project URL, or lacks a build-time key
- *     that was supposed to be compiled in (a build that silently dropped the
- *     injection), or the served index.html does not load the runtime config
- *     script at all, or loads it after the Angular bundle (so the application
- *     reads window.__TPMS_CONFIG__ before it exists).
+ *   - no publishable key is configured at build time
+ *     (TPMS_SUPABASE_PUBLISHABLE_KEY / the generated file) and none is served at
+ *     runtime;
+ *   - a configured key is a documented placeholder, an sb_secret_ key, a legacy
+ *     JWT with role=service_role, any role other than anon, or a payload that does
+ *     not decode (see security/supabase-key.cjs);
+ *   - the build-time key and the served runtime key disagree.
  *
- * It says nothing about whether the key works against the live project: that is
- * a deployment question, and this check makes no network call.
+ * With --dist it also binds the gate to the artifact that will actually be served:
+ *   - the served index.html is parsed structurally, with HTML comments removed
+ *     first, so a script tag inside a comment is not a script tag;
+ *   - every script whose src resolves to runtime-config.js is resolved to a real
+ *     file inside the dist directory, and that exact file is the one inspected;
+ *   - the file passed through --runtime-config must be byte-identical to the
+ *     served one, not merely a file that happens to hold another valid key;
+ *   - a runtime-config.js anywhere in dist is inspected even when
+ *     --runtime-config is omitted;
+ *   - async or defer loading, a module-type runtime script, a remote runtime
+ *     script, and more than one runtime script are all refused, because the
+ *     ordering they produce cannot be proven from the build;
+ *   - the runtime script must come before the Angular bundle in the document;
+ *   - a runtime-config.js that dist contains but index.html never loads is
+ *     refused rather than ignored.
  *
- * The key rules live in security/supabase-key.cjs, the same rules the browser
- * applies in src/app/core/config/app-config.ts. Both are pinned to
- * src/app/core/config/supabase-key-vectors.json by their tests.
+ * What it cannot do is prove that a deployment host serves the file: that lives
+ * in the host's own configuration. When a release carries no runtime artifacts
+ * at all, the runtime route is reported as NOT VERIFIED instead of being folded
+ * into a PASS, and the build-time route is what the PASS covers.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -48,6 +56,54 @@ function mask(key) {
   return key ? `${key.slice(0, 14)}... (${key.length} characters)` : '(missing)';
 }
 
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/**
+ * Script tags from a served document, structurally.
+ *
+ * HTML comments are removed first: a regex over the raw document treats
+ * `<!-- <script src="runtime-config.js"></script> -->` as a live script, which is
+ * how a commented-out tag passed this gate. Attributes are parsed so `async`,
+ * `defer` and `type` can be judged, and `index` records document order.
+ */
+function parseScriptTags(html) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+  const tags = [];
+  const tagPattern = /<script\b([^>]*)>/gi;
+  let match;
+  while ((match = tagPattern.exec(withoutComments))) {
+    const attrs = {};
+    const attrPattern = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+    let attr;
+    while ((attr = attrPattern.exec(match[1]))) {
+      attrs[attr[1].toLowerCase()] = attr[2] ?? attr[3] ?? attr[4] ?? '';
+    }
+    tags.push({ index: match.index, attrs });
+  }
+  return tags;
+}
+
+const RUNTIME_BASENAME = /^runtime-config\.js$/i;
+
+function isRuntimeSrc(src) {
+  const clean = String(src || '').split('?')[0].split('#')[0];
+  return RUNTIME_BASENAME.test(path.posix.basename(clean));
+}
+
+/** Resolves a served script src to a file inside dist, or null when it cannot be. */
+function resolveServed(dist, src) {
+  const clean = String(src || '').split('?')[0].split('#')[0];
+  if (!clean) return null;
+  if (/^[a-z]+:\/\//i.test(clean) || clean.startsWith('//')) return null;
+  const relative = clean.replace(/^\/+/, '');
+  const candidate = path.resolve(dist, relative);
+  const root = path.resolve(dist);
+  if (candidate !== root && !candidate.startsWith(`${root}${path.sep}`)) return null;
+  return candidate;
+}
+
 /** The runtime config file is plain JS that assigns window.__TPMS_CONFIG__. */
 function readRuntimeConfig(file) {
   const source = fs.readFileSync(file, 'utf8');
@@ -58,7 +114,7 @@ function readRuntimeConfig(file) {
   const config = sandbox.window.__TPMS_CONFIG__ || {};
   const key = typeof config.supabasePublishableKey === 'string' ? config.supabasePublishableKey.trim() : '';
   const url = typeof config.supabaseUrl === 'string' ? config.supabaseUrl.trim() : '';
-  return { key, url, keys: Object.keys(config) };
+  return { key, url };
 }
 
 const repo = path.resolve(__dirname, '..');
@@ -67,6 +123,7 @@ const runtimeConfigPath = arg('runtime-config', '');
 const generatedPath = path.join(repo, 'src/app/core/config/app-config.generated.ts');
 const problems = [];
 const notes = [];
+let runtimeRouteVerified = false;
 
 const envKey = String(process.env[appConfig.PUBLISHABLE_KEY_ENV] || '').trim();
 const generated = fs.existsSync(generatedPath) ? fs.readFileSync(generatedPath, 'utf8') : '';
@@ -85,35 +142,30 @@ if (buildKey) {
   if (!buildVerdict.ok) problems.push(`build-time key (${appConfig.PUBLISHABLE_KEY_ENV} / generated file): ${buildVerdict.reason} [${buildVerdict.kind}]`);
 }
 
-let runtime = null;
-let runtimeVerdict = null;
+let external = null;
 if (runtimeConfigPath) {
   if (!fs.existsSync(runtimeConfigPath)) {
     problems.push(`--runtime-config ${runtimeConfigPath} does not exist`);
   } else {
     try {
-      runtime = readRuntimeConfig(runtimeConfigPath);
+      external = { ...readRuntimeConfig(runtimeConfigPath), file: runtimeConfigPath, sha256: sha256(runtimeConfigPath) };
+      const verdict = classify(external.key);
+      if (!verdict.ok) problems.push(`runtime key in ${runtimeConfigPath}: ${verdict.reason} [${verdict.kind}]`);
+      if (external.url && external.url !== appConfig.SUPABASE_URL) {
+        problems.push(`the runtime config points at ${external.url} but security/app-config.cjs says ${appConfig.SUPABASE_URL}: one project, one URL`);
+      }
     } catch (error) {
       problems.push(`--runtime-config ${runtimeConfigPath} could not be evaluated: ${error.message}`);
-    }
-    if (runtime) {
-      runtimeVerdict = classify(runtime.key);
-      if (!runtimeVerdict.ok) {
-        problems.push(`runtime key in ${runtimeConfigPath}: ${runtimeVerdict.reason} [${runtimeVerdict.kind}]`);
-      }
-      if (runtime.url && runtime.url !== appConfig.SUPABASE_URL) {
-        problems.push(`the runtime config points at ${runtime.url} but security/app-config.cjs says ${appConfig.SUPABASE_URL}: one project, one URL`);
-      }
     }
   }
 }
 
-if (!buildKey && !(runtime && runtime.key)) {
-  problems.push(`no Supabase publishable key is configured: set ${appConfig.PUBLISHABLE_KEY_ENV} and run "npm run config:sync", or pass --runtime-config with a file that sets window.${appConfig.RUNTIME_GLOBAL}.supabasePublishableKey`);
+if (buildKey && external && external.key && buildKey !== external.key) {
+  problems.push('the build-time key and the runtime key disagree: the runtime key wins in the browser, so the release would authenticate with a key nobody checked against the build');
 }
 
-if (buildKey && runtime && runtime.key && buildKey !== runtime.key) {
-  problems.push('the build-time key and the runtime key disagree: the runtime key wins in the browser, so the release would authenticate with a key nobody checked against the build');
+if (!buildKey && !(external && external.key)) {
+  problems.push(`no Supabase publishable key is configured: set ${appConfig.PUBLISHABLE_KEY_ENV} and run "npm run config:sync", or pass --runtime-config with a file that sets window.${appConfig.RUNTIME_GLOBAL}.supabasePublishableKey`);
 }
 
 if (dist) {
@@ -125,50 +177,97 @@ if (dist) {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const full = path.join(directory, entry.name);
         if (entry.isDirectory()) walk(full);
-        else if (/\.(js|html|json|txt)$/i.test(entry.name)) files.push(full);
+        else files.push(full);
       }
     };
     walk(dist);
-    const contents = files.map(file => fs.readFileSync(file, 'utf8'));
+    const textFiles = files.filter(file => /\.(js|html|json|txt)$/i.test(file));
+    const contents = textFiles.map(file => fs.readFileSync(file, 'utf8'));
     // A build-time key has to be compiled into the bundle itself. A stray
     // runtime-config.js in the output directory is a different mechanism and
     // must not satisfy this check.
-    const bundleContents = files
-      .filter(file => !/(^|[\\/])runtime-config\.js$/i.test(file))
+    const bundleContents = textFiles
+      .filter(file => !RUNTIME_BASENAME.test(path.basename(file)))
       .map(file => fs.readFileSync(file, 'utf8'));
+
     if (!contents.some(text => text.includes(appConfig.SUPABASE_URL))) {
       problems.push(`the built bundle in ${dist} does not contain the Supabase URL ${appConfig.SUPABASE_URL}`);
     }
-    if (buildKey && !(runtime && runtime.key) && !bundleContents.some(text => text.includes(buildKey))) {
+    if (buildKey && !(external && external.key) && !bundleContents.some(text => text.includes(buildKey))) {
       problems.push(`the built bundle in ${dist} does not contain the build-time publishable key, so the build dropped the injection`);
+    }
+
+    // Every runtime-config.js in the output is inspected, whether or not the
+    // caller passed one: a secret key sitting in dist is a leak in the artifact
+    // that will be served, and no option should be needed to catch it.
+    const distRuntimeFiles = files.filter(file => RUNTIME_BASENAME.test(path.basename(file)));
+    const servedRuntimeKeys = new Map();
+    for (const file of distRuntimeFiles) {
+      try {
+        const config = readRuntimeConfig(file);
+        const verdict = classify(config.key);
+        servedRuntimeKeys.set(path.relative(dist, file), { key: config.key, verdict });
+        if (!verdict.ok) problems.push(`runtime-config.js in dist at ${path.relative(dist, file)}: ${verdict.reason} [${verdict.kind}]`);
+      } catch (error) {
+        problems.push(`runtime-config.js in dist at ${path.relative(dist, file)} could not be evaluated: ${error.message}`);
+      }
     }
 
     const indexPath = path.join(dist, 'index.html');
     if (!fs.existsSync(indexPath)) {
       problems.push(`${indexPath} does not exist, so the served document cannot be checked`);
     } else {
-      const html = fs.readFileSync(indexPath, 'utf8');
-      const runtimeScript = /<script[^>]+src="[^"]*runtime-config\.js"/i.exec(html);
-      const bundleScript = /<script[^>]+src="[^"]*main[^"]*\.js"/i.exec(html);
-      if (runtime && runtime.key) {
-        if (!runtimeScript) {
-          problems.push(`the served index.html does not load a runtime-config.js script, so the runtime key would never reach the application`);
-        } else if (bundleScript && runtimeScript.index > bundleScript.index) {
+      const tags = parseScriptTags(fs.readFileSync(indexPath, 'utf8'));
+      const runtimeTags = tags.filter(tag => isRuntimeSrc(tag.attrs.src));
+      const bundleTag = tags.find(tag => tag.attrs.src && /(^|\/)main[-.][^/]*\.js$/i.test(tag.attrs.src));
+
+      if (runtimeTags.length > 1) {
+        problems.push(`the served index.html loads ${runtimeTags.length} runtime config scripts: only one may define window.${appConfig.RUNTIME_GLOBAL}, and which one wins is not something this gate can prove`);
+      }
+
+      const runtimeTag = runtimeTags[0];
+      if (!runtimeTag) {
+        if (distRuntimeFiles.length) {
+          problems.push(`dist contains ${distRuntimeFiles.map(file => path.relative(dist, file)).join(', ')} but the served index.html never loads it, so it is served without effect`);
+        } else if (runtimeConfigPath) {
+          problems.push('the served index.html does not load a runtime-config.js script, so the runtime key would never reach the application');
+        } else {
+          notes.push(`runtime route: NOT VERIFIED (this release carries no runtime config: no script in index.html and no runtime-config.js in dist; only the build-time key was validated)`);
+        }
+      } else {
+        const src = runtimeTag.attrs.src;
+        if ('async' in runtimeTag.attrs) problems.push('the runtime config script is loaded with async, so it can execute after the Angular bundle: the ordering is not proven');
+        if ('defer' in runtimeTag.attrs) problems.push('the runtime config script is loaded with defer, so its execution order is not proven');
+        const type = String(runtimeTag.attrs.type || '').toLowerCase();
+        if (type && type !== 'text/javascript') {
+          problems.push(`the runtime config script has type="${type}", so it is not a classic script and its execution order is not proven`);
+        }
+        if (/^[a-z]+:\/\//i.test(src) || src.startsWith('//')) {
+          problems.push(`the runtime config script is loaded from ${src}, which is outside this build, so the served configuration cannot be verified locally`);
+        } else if (bundleTag && runtimeTag.index > bundleTag.index) {
           problems.push('the served index.html loads the runtime config script after the Angular bundle, so the application reads window.__TPMS_CONFIG__ before it exists');
-        } else if (!bundleScript) {
-          notes.push('the served index.html has no recognisable Angular bundle script, so the load order could not be compared');
-        } else {
-          notes.push('the served index.html loads the runtime config before the Angular bundle');
+        } else if (!bundleTag) {
+          problems.push('the served index.html has no recognisable Angular bundle script, so the runtime script\'s ordering could not be proven');
         }
-        const served = files.find(file => /(^|[\\/])runtime-config\.js$/i.test(file));
-        if (!served) {
-          notes.push(`no runtime-config.js is present in ${dist}; the host must serve it next to index.html, and the served copy is what the browser reads`);
+
+        const servedPath = resolveServed(dist, src);
+        if (!servedPath) {
+          problems.push(`the runtime config script src "${src}" does not resolve to a file inside ${dist}`);
+        } else if (!fs.existsSync(servedPath)) {
+          problems.push(`the served index.html references "${src}" but ${path.relative(dist, servedPath)} is not present in dist, so the served configuration cannot be verified locally (NOT VERIFIED)`);
         } else {
-          const servedVerdict = classify(readRuntimeConfig(served).key);
-          if (!servedVerdict.ok) problems.push(`the runtime-config.js inside ${dist} is unusable: ${servedVerdict.reason} [${servedVerdict.kind}]`);
+          const served = servedRuntimeKeys.get(path.relative(dist, servedPath));
+          if (served && served.verdict.ok) {
+            runtimeRouteVerified = true;
+            notes.push(`the served runtime config is ${path.relative(dist, servedPath)} (sha256 ${sha256(servedPath)}), loaded before the Angular bundle`);
+          }
+          if (external && external.sha256 !== sha256(servedPath)) {
+            problems.push(`--runtime-config ${external.file} (sha256 ${external.sha256}) is not the file that dist serves (${path.relative(dist, servedPath)}, sha256 ${sha256(servedPath)}): the gate would approve a file that is not the one the browser loads`);
+          }
+          if (external && served && external.key && served.key && external.key !== served.key) {
+            problems.push('the external runtime config and the served runtime config hold different keys');
+          }
         }
-      } else if (runtimeScript && !runtime) {
-        notes.push('the served index.html loads a runtime-config.js; pass --runtime-config to validate what it will contain');
       }
     }
     console.log(`checked ${files.length} built file(s) under ${dist}`);
@@ -177,11 +276,12 @@ if (dist) {
 
 console.log(`Supabase URL: ${appConfig.SUPABASE_URL || '(missing)'}`);
 console.log(`build-time key: ${buildKey ? `${mask(buildKey)} [${buildVerdict ? buildVerdict.kind : 'unchecked'}]` : '(none)'}`);
-console.log(`runtime key: ${runtimeConfigPath ? (runtime && runtime.key ? `${mask(runtime.key)} [${runtimeVerdict ? runtimeVerdict.kind : 'unchecked'}]` : '(missing from the file)') : '(no --runtime-config given)'}`);
+console.log(`external runtime config: ${runtimeConfigPath ? (external && external.key ? `${mask(external.key)} [${classify(external.key).kind}] ${runtimeConfigPath}` : '(unusable)') : '(no --runtime-config given)'}`);
+console.log(`runtime route: ${runtimeRouteVerified ? 'verified against the file dist serves' : 'NOT VERIFIED'}`);
 for (const note of notes) console.log(`note: ${note}`);
 if (problems.length) {
   console.log('RESULT: FAIL');
   for (const problem of problems) console.log(`  - ${problem}`);
   process.exit(1);
 }
-console.log('RESULT: PASS');
+console.log(dist && !runtimeRouteVerified ? 'RESULT: PASS (build-time route only; runtime route NOT VERIFIED)' : 'RESULT: PASS');
