@@ -13,6 +13,22 @@ import { parsePolicy, policyProblems } from './csp-validation';
  * securitypolicyviolation event is still blocked; a request that got out is
  * recorded even if the page reports nothing.
  *
+ * Two controls keep that verdict honest:
+ *   - a positive control sends one request from this page to the listener's
+ *     same-origin control path and requires the listener to record it, so
+ *     "the listener recorded nothing" cannot mean "the listener records nothing";
+ *   - the run ends by polling the listener for a bounded window, so a request
+ *     that leaves late is still caught instead of landing after a fixed sleep.
+ *
+ * Scope, stated plainly: this spec proves the browser can reach and be recorded
+ * by the Karma listener, and that no transport reached the cross-port sink while
+ * the served policy was in force. It does not by itself prove the cross-origin
+ * sink is reachable from a browser. That positive control lives in
+ * security/verify-egress.cjs, which loads a page whose policy explicitly allows
+ * the sink and requires the listener to record both a request and its CSP
+ * violation; security/verify-egress-selftest.cjs proves that verifier fails when
+ * that control is broken.
+ *
  * The policy is parsed by the shared parser in csp-validation.ts, the same one
  * the isolated boot check uses. A local parser here would be a second
  * implementation that could quietly disagree, and the previous one overwrote a
@@ -20,6 +36,7 @@ import { parsePolicy, policyProblems } from './csp-validation';
  */
 const SINK_RESET = '/__egress-sink/reset';
 const SINK_HITS = '/__egress-sink/hits';
+const SINK_CONTROL = '/__egress-sink/control';
 interface GeneratedPolicy { karma: { policy: string; directives: Record<string, string[]> } }
 
 /**
@@ -32,32 +49,97 @@ const CANONICAL_KARMA: Record<string, string[]> =
 
 interface SinkState { hits: Array<{ method: string; url: string; body: string }>; operational: boolean; port: number }
 interface ChildDocument { frame: HTMLIFrameElement; win: Window & typeof globalThis; doc: Document }
+interface Violation { effectiveDirective: string; violatedDirective: string; blockedURI: string }
+type Settled = { kind: 'event' | 'timeout' | 'throw' | 'rejection'; detail: string };
 
 async function sinkRequest(path: string): Promise<SinkState> {
   const response = await fetch(path, { cache: 'no-store' });
   return response.json() as Promise<SinkState>;
 }
 
-/** A srcdoc child inherits this page's policy but gets its own window, so the page-level guard does not patch it. */
+/**
+ * Polls the listener until it records something or the window expires. The
+ * window is a ceiling, not a sleep: a request that left the page is caught as
+ * soon as it lands, and the poll keeps going for the whole window so a slow
+ * request is not missed.
+ */
+async function pollHits(windowMs: number): Promise<SinkState> {
+  const deadline = Date.now() + windowMs;
+  let state = await sinkRequest(SINK_HITS);
+  while (Date.now() < deadline && state.hits.length === 0) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    state = await sinkRequest(SINK_HITS);
+  }
+  return state;
+}
+
+/**
+ * A srcdoc child inherits this page's policy but gets its own window, so the
+ * page-level guard does not patch it. It is only usable once it has actually
+ * loaded: readyState must be complete, body must exist, and a marker must
+ * survive a round trip. Anything less fails here instead of producing six
+ * untested transports.
+ */
 async function openChildDocument(): Promise<ChildDocument> {
   const frame = document.createElement('iframe');
   frame.setAttribute('srcdoc', '<!doctype html><html><body></body></html>');
-  const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+  const loaded = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the srcdoc child document never fired load within 5000ms')), 5000);
+    frame.onload = () => { clearTimeout(timer); resolve(); };
+  });
   document.body.appendChild(frame);
   await loaded;
+
   const win = frame.contentWindow as (Window & typeof globalThis) | null;
-  if (!win) throw new Error('child document is unavailable');
-  for (let attempt = 0; attempt < 40 && (!win.document || win.document.readyState !== 'complete'); attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 50));
+  if (!win) throw new Error('child document is unavailable after load');
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && (!win.document || win.document.readyState !== 'complete')) {
+    await new Promise(resolve => setTimeout(resolve, 25));
   }
+  if (!win.document) throw new Error('child document has no document object after load');
+  if (win.document.readyState !== 'complete') {
+    throw new Error(`child document readyState is "${win.document.readyState}", not "complete"`);
+  }
+  if (!win.document.body) throw new Error('child document has no body element');
+
+  const marker = win.document.createElement('div');
+  marker.id = 'csp-child-marker';
+  marker.textContent = 'marker';
+  win.document.body.appendChild(marker);
+  if (win.document.getElementById('csp-child-marker') !== marker) {
+    throw new Error('the child document marker could not be read back, so the child cannot be used from this realm');
+  }
+  marker.remove();
   return { frame, win, doc: win.document };
+}
+
+/**
+ * Runs one transport and resolves on its own terminal signal, or on the bounded
+ * per-vector timeout. No fixed settle window decides the outcome.
+ */
+function settle(start: (finish: (kind: Settled['kind'], detail: string) => void) => void, timeoutMs = 4000): Promise<Settled> {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = (kind: Settled['kind'], detail: string): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve({ kind, detail });
+    };
+    const timer = setTimeout(() => finish('timeout', `no terminal signal within ${timeoutMs}ms`), timeoutMs);
+    try {
+      start(finish);
+    } catch (error) {
+      finish('throw', (error as Error).message);
+    }
+  });
 }
 
 // This spec fires eleven transports at a real socket and waits for each one to
 // settle, so the 5s default is too tight for the work it does: on a loaded
 // machine it timed out with the verdict still unknown. The assertions are
 // unchanged; only the time allowed to reach them is.
-jasmine.DEFAULT_TIMEOUT_INTERVAL = 20000;
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 
 describe('CSP response-header boundary', () => {
   let policy = '';
@@ -110,6 +192,18 @@ describe('CSP response-header boundary', () => {
       .toBeTrue();
     const sink = `http://127.0.0.1:${state.port}`;
 
+    // Positive control, from this page to the listener. It goes over the same
+    // origin the policy allows, so it does not weaken the policy under test; what
+    // it proves is that a request leaving this browser is recorded by the
+    // listener process rather than vanishing somewhere in between.
+    await fetch(`${SINK_CONTROL}?secret=CONTROLSECRET`, { cache: 'no-store' }).catch(() => undefined);
+    const control = await pollHits(4000);
+    expect(control.hits.map(hit => hit.url.split('?')[0]))
+      .withContext('positive control: the listener did not record the control request, so a zero-hit result would prove nothing')
+      .toEqual([SINK_CONTROL]);
+
+    await sinkRequest(SINK_RESET);
+
     const child = await openChildDocument();
 
     // A missing browser API would make the transport untested rather than
@@ -121,12 +215,22 @@ describe('CSP response-header boundary', () => {
     expect(typeof child.win.Worker).withContext('Worker must exist').toBe('function');
     expect(typeof child.win.navigator.sendBeacon).withContext('navigator.sendBeacon must exist').toBe('function');
 
-    // Reported evidence only: the browser events are logged, never asserted as a
-    // verdict. A blocked request that produces no event is still blocked, and the
-    // verdict below comes from the listener.
-    const violations: string[] = [];
-    const onViolation = (event: Event): void => { violations.push((event as SecurityPolicyViolationEvent).effectiveDirective); };
+    // Violations are recorded with the fields needed to attribute one to a
+    // specific vector: a generic connect-src entry may never validate a
+    // different transport's failure.
+    const violations: Violation[] = [];
+    const onViolation = (event: Event): void => {
+      const violation = event as SecurityPolicyViolationEvent;
+      violations.push({
+        effectiveDirective: violation.effectiveDirective,
+        violatedDirective: violation.violatedDirective,
+        blockedURI: violation.blockedURI
+      });
+    };
     document.addEventListener('securitypolicyviolation', onViolation);
+    child.doc.addEventListener('securitypolicyviolation', onViolation);
+    const violationFor = (path: string, directive: string): Violation | undefined =>
+      violations.find(entry => entry.blockedURI.includes(path) && (entry.effectiveDirective || entry.violatedDirective).includes(directive));
 
     // Markup and navigation transports: the page guard never sees these.
     const image = new Image();
@@ -160,42 +264,99 @@ describe('CSP response-header boundary', () => {
     form.submit();
 
     // Transports the page guard does patch, fired from a document it does not.
-    // A synchronous throw is only acceptable when the browser logged the matching
-    // violation; an unexpected exception is a broken probe, not a block.
-    const attempts: Array<{ name: string; directive: string; start: () => void }> = [
-      { name: 'fetch', directive: 'connect-src', start: () => { void child.win.fetch(`${sink}/fetch?secret=FETCHSECRET`, { mode: 'no-cors' }).catch(() => undefined); } },
-      { name: 'xhr', directive: 'connect-src', start: () => { const xhr = new child.win.XMLHttpRequest(); xhr.open('GET', `${sink}/xhr?secret=XHRSECRET`); xhr.onerror = () => undefined; xhr.send(); } },
-      { name: 'websocket', directive: 'connect-src', start: () => { const socket = new child.win.WebSocket(`ws://127.0.0.1:${state.port}/ws?secret=WSSECRET`); socket.onerror = () => undefined; } },
-      { name: 'eventsource', directive: 'connect-src', start: () => { const source = new child.win.EventSource(`${sink}/sse?secret=SSESECRET`); source.onerror = () => source.close(); } },
-      { name: 'beacon', directive: 'connect-src', start: () => { child.win.navigator.sendBeacon(`${sink}/beacon?secret=BEACONSECRET`, 'secret=BEACONSECRET'); } },
+    // Each one resolves on its own terminal signal, and a failure is only read as
+    // a CSP block when the browser logged the matching violation for that
+    // vector's own URL.
+    interface Vector { name: string; path: string; directive: string; start: (finish: (kind: Settled['kind'], detail: string) => void) => void }
+    let beaconQueued: boolean | undefined;
+    const vectors: Vector[] = [
       {
-        name: 'worker', directive: 'worker-src', start: () => {
+        name: 'fetch', path: '/fetch', directive: 'connect-src',
+        start: finish => {
+          child.win.fetch(`${sink}/fetch?secret=FETCHSECRET`, { mode: 'no-cors' })
+            .then(() => finish('event', 'fetch resolved'), error => finish('rejection', String((error as Error).message)));
+        }
+      },
+      {
+        name: 'xhr', path: '/xhr', directive: 'connect-src',
+        start: finish => {
+          const xhr = new child.win.XMLHttpRequest();
+          xhr.open('GET', `${sink}/xhr?secret=XHRSECRET`);
+          xhr.onload = () => finish('event', 'loaded');
+          xhr.onerror = () => finish('event', 'error');
+          xhr.send();
+        }
+      },
+      {
+        name: 'websocket', path: '/ws', directive: 'connect-src',
+        start: finish => {
+          const socket = new child.win.WebSocket(`ws://127.0.0.1:${state.port}/ws?secret=WSSECRET`);
+          socket.onopen = () => { finish('event', 'open'); socket.close(); };
+          socket.onerror = () => finish('event', 'error');
+        }
+      },
+      {
+        name: 'eventsource', path: '/sse', directive: 'connect-src',
+        start: finish => {
+          const source = new child.win.EventSource(`${sink}/sse?secret=SSESECRET`);
+          source.onopen = () => { finish('event', 'open'); source.close(); };
+          source.onerror = () => { finish('event', 'error'); source.close(); };
+        }
+      },
+      {
+        name: 'beacon', path: '/beacon', directive: 'connect-src',
+        start: finish => {
+          beaconQueued = child.win.navigator.sendBeacon(`${sink}/beacon?secret=BEACONSECRET`, 'secret=BEACONSECRET');
+          finish('event', `sendBeacon returned ${String(beaconQueued)}`);
+        }
+      },
+      {
+        name: 'worker', path: '/worker', directive: 'worker-src',
+        start: finish => {
           const source = `fetch('${sink}/worker?secret=WORKERSECRET').then(() => postMessage('sent'), () => postMessage('blocked'));`;
           const worker = new child.win.Worker(child.win.URL.createObjectURL(new child.win.Blob([source], { type: 'text/javascript' })));
-          worker.onmessage = () => worker.terminate();
-          worker.onerror = () => worker.terminate();
+          worker.onmessage = () => { finish('event', 'worker message'); worker.terminate(); };
+          worker.onerror = () => { finish('event', 'worker-error'); worker.terminate(); };
         }
       }
     ];
-    const thrown: Array<{ name: string; directive: string; message: string }> = [];
-    for (const attempt of attempts) {
-      try { attempt.start(); } catch (error) { thrown.push({ name: attempt.name, directive: attempt.directive, message: (error as Error).message }); }
+
+    const results = await Promise.all(vectors.map(async vector => ({ vector, settled: await settle(vector.start) })));
+
+    // A failure is only a block with the browser's own violation for that exact
+    // vector. The listener below remains the verdict; this is what stops a
+    // browser-side failure from being read as proof the policy did its job.
+    for (const { vector, settled } of results) {
+      if (settled.kind !== 'throw' && settled.kind !== 'rejection') continue;
+      expect(violationFor(vector.path, vector.directive))
+        .withContext(`${vector.name} failed ("${settled.detail}") and counts as a CSP block only with a ${vector.directive} violation naming ${vector.path}`)
+        .toBeDefined();
     }
 
-    // Fixed settle window, not a race: blocked requests never arrive, and a
-    // request that did get out arrives in milliseconds.
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    // A worker that fails to start is not a worker-src block: a syntax error or a
+    // missing module produces the same event.
+    const workerResult = results.find(entry => entry.vector.name === 'worker');
+    if (workerResult && workerResult.settled.detail === 'worker-error') {
+      expect(violationFor('/worker', 'worker-src') ?? violations.find(entry => (entry.effectiveDirective || entry.violatedDirective).includes('worker-src')))
+        .withContext('worker.onerror fired, which is a block only with evidence that worker-src was enforced')
+        .toBeDefined();
+    }
+
+    // sendBeacon's return value is checked, not assumed: false means the request
+    // was never queued, and that is only a CSP block when the browser said so.
+    if (beaconQueued === false) {
+      expect(violationFor('/beacon', 'connect-src'))
+        .withContext('sendBeacon returned false and no connect-src violation named /beacon, so this is not evidence of a CSP block')
+        .toBeDefined();
+    }
 
     document.removeEventListener('securitypolicyviolation', onViolation);
-    console.info(`[csp] securitypolicyviolation directives observed: ${violations.length ? Array.from(new Set(violations)).join(', ') : 'none'}`);
+    child.doc.removeEventListener('securitypolicyviolation', onViolation);
+    console.info(`[csp] violation evidence: ${violations.length ? violations.map(entry => `${entry.effectiveDirective || entry.violatedDirective} <- ${entry.blockedURI}`).join(' | ') : 'none'}`);
 
-    for (const error of thrown) {
-      expect(violations)
-        .withContext(`${error.name} threw "${error.message}", which is only a block when the browser logged a ${error.directive} violation`)
-        .toContain(error.directive);
-    }
-
-    const after = await sinkRequest(SINK_HITS);
+    // The verdict: poll the listener for a bounded window so a late request is
+    // caught rather than landing after the spec has already looked.
+    const after = await pollHits(2500);
     const received = after.hits.map(hit => `${hit.method} ${hit.url}${hit.body ? ` body=${hit.body}` : ''}`);
     expect(received).withContext(`listener on port ${state.port} received requests`).toEqual([]);
 

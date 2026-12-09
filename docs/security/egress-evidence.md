@@ -266,3 +266,47 @@ result of a protected page is measured against a run that can leak.
 
 The positive control stays mandatory: `--no-control` fails the run rather than
 skipping it.
+
+## Revision 3: the boundary spec and the egress gate prove their own evidence
+
+### `src/app/core/testing/csp-boundary.spec.ts`
+
+- `openChildDocument()` now requires the child to have fired `load`, reached
+  `readyState === 'complete'`, have a `body`, and return an inserted marker on
+  read-back. Any of those failing throws with the reason; a 5 s bound replaces an
+  unbounded poll.
+- Violations are recorded with `effectiveDirective`, `violatedDirective` and
+  `blockedURI`, and a failure is attributed to a vector only by a violation whose
+  `blockedURI` names that vector's URL and whose directive matches. A generic
+  `connect-src` entry cannot validate a different transport.
+- `sendBeacon`'s return value is checked. `false` is accepted only with a
+  `connect-src` violation naming `/beacon`.
+- `worker.onerror` is not a block. It is accepted only with evidence that
+  `worker-src` was enforced.
+- Each transport resolves on its own terminal signal with a bounded per-vector
+  timeout, and the run ends by polling the listener for a 2.5 s window, so a late
+  request is caught instead of landing after a fixed sleep.
+- A positive control now runs first: the page sends one request to the listener's
+  same-origin control path and the spec requires the listener to record it. This
+  is what makes "the listener recorded nothing" meaningful.
+
+Scope, stated plainly: the spec proves the browser can reach and be recorded by
+the Karma listener and that no transport reached the cross-port sink. It does not
+independently prove the cross-origin sink is reachable from a browser. That
+positive control is in `security/verify-egress.cjs`, which loads a page whose
+policy explicitly allows the sink and requires the listener to record a request
+and its CSP violation. The spec no longer claims that boundary on its own.
+
+### `security/verify-egress.cjs`
+
+- A worker that fails to start is recorded as an `exception`, not a block, and is
+  accepted only with a `worker-src` violation. The worker vector's violation rule
+  is `worker-src`, not a substring match on `worker`.
+- `sendBeacon` returning `false` is an `exception` and needs a matching
+  `connect-src` violation naming `/beacon`.
+- Four new verdict-level sabotages make the gate fail on evidence that would
+  otherwise look like a pass: `beacon-false`, `fetch-noviolation`,
+  `worker-noviolation`, and `cross-violation` (a `/fetch` rejection while only an
+  `/xhr` violation exists). All four exit non-zero; see the selftest log.
+
+The twelve transport vectors and the mandatory positive control are unchanged.

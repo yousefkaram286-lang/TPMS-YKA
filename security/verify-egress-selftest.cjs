@@ -11,6 +11,10 @@
  *   sync-throw    a vector throws a synchronous TypeError           -> FAIL
  *   no-event      a vector produces no browser event at all         -> FAIL
  *   control       the positive control page requests nothing        -> FAIL
+ *   beacon-false  sendBeacon returns false with no violation        -> FAIL
+ *   fetch-noviolation    fetch rejects with no violation            -> FAIL
+ *   worker-noviolation   worker fails to start with no worker-src   -> FAIL
+ *   cross-violation      a /fetch rejection while only /xhr violated -> FAIL
  *   unprotected   the page is served with no CSP header at all      -> FAIL, and the
  *                 listener records all 12 requests, which is what makes the
  *                 zero-hit result of a protected run meaningful
@@ -56,6 +60,10 @@ const CASES = [
   { name: 'sync-throw', headers: protectedHeaders, sabotage: 'sync-throw', expectExit: 1, expect: ['threw synchronously'] },
   { name: 'no-event', headers: protectedHeaders, sabotage: 'no-event', expectExit: 1, expect: ['no terminal browser outcome'] },
   { name: 'control', headers: protectedHeaders, sabotage: 'control', expectExit: 1, expect: ['positive control'] },
+  { name: 'beacon-false', headers: protectedHeaders, sabotage: 'beacon-false', expectExit: 1, expect: ['sendBeacon: threw with no matching CSP violation'] },
+  { name: 'fetch-noviolation', headers: protectedHeaders, sabotage: 'fetch-noviolation', expectExit: 1, expect: ['fetch GET: threw with no matching CSP violation'] },
+  { name: 'worker-noviolation', headers: protectedHeaders, sabotage: 'worker-noviolation', expectExit: 1, expect: ['blob worker fetch: threw with no matching CSP violation'] },
+  { name: 'cross-violation', headers: protectedHeaders, sabotage: 'cross-violation', expectExit: 1, expect: ['fetch GET: threw with no matching CSP violation'] },
   { name: 'unprotected', headers: unprotectedHeaders, expectExit: 1, expect: ['the request left the page'], expectHits: 12 }
 ];
 

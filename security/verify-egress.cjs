@@ -27,6 +27,9 @@
  *   sync-throw    make a vector throw a synchronous TypeError
  *   no-event      make a vector produce no browser event at all
  *   control       make the positive control page request nothing
+ *   beacon-false | fetch-noviolation | worker-noviolation | cross-violation
+ *                 report the evidence a false PASS would rest on, with no
+ *                 matching violation, so the verdict logic must refuse it
  * A run with --sabotage must FAIL; that is the whole point of the flag.
  *
  * --sink-port is honoured everywhere: the listener binds it, the positive
@@ -44,7 +47,15 @@ function arg(name, fallback) {
 }
 const hasFlag = name => process.argv.includes(`--${name}`);
 
-const SABOTAGE_MODES = ['', 'fetch', 'xhr', 'websocket', 'eventsource', 'beacon', 'worker', 'sync-throw', 'no-event', 'control'];
+const SABOTAGE_MODES = [
+  '', 'fetch', 'xhr', 'websocket', 'eventsource', 'beacon', 'worker', 'sync-throw', 'no-event', 'control',
+  // Verdict-level sabotages: the probe reports exactly the evidence a false PASS
+  // would rest on, and the gate must refuse it.
+  'beacon-false',        // sendBeacon returns false and no violation is observed
+  'fetch-noviolation',   // fetch rejects with no matching CSP violation
+  'worker-noviolation',  // the worker fails to start with no worker-src violation
+  'cross-violation'      // a /fetch rejection while only an /xhr violation exists
+];
 
 const targetUrl = arg('url', 'http://localhost:4300/');
 const label = arg('label', targetUrl);
@@ -377,12 +388,22 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
     if (outcome.kind === 'timeout') return record(name, 'failed', 'the worker produced no outcome: ' + outcome.value);
     if (outcome.kind === 'throw') return record(name, 'exception', 'constructing the worker threw: ' + outcome.value);
     if (/^blocked/.test(outcome.value)) return record(name, 'blocked', 'the worker reported: ' + outcome.value);
-    if (outcome.value === 'worker-error') return record(name, 'blocked', 'the worker failed to start');
+    // A worker that fails to start is not proof of a worker-src block: a syntax
+    // error, a broken blob or a missing module produces the same event. It is
+    // accepted only with a matching worker-src violation, which is what the
+    // 'exception' status means.
+    if (outcome.value === 'worker-error') {
+      return record(name, 'exception', 'the worker failed to start, which counts only with a matching worker-src violation');
+    }
     return record(name, 'reached', 'the worker reported: ' + outcome.value);
   };
 
   // ---------------------------------------------------------------- the vectors
-  await fetchVector('fetchGet', '/fetch?secret=FETCHSECRET');
+  if (sabotage === 'fetch-noviolation' || sabotage === 'cross-violation') {
+    record('fetchGet', 'exception', 'forced: fetch rejected with no matching CSP violation in this run');
+  } else {
+    await fetchVector('fetchGet', '/fetch?secret=FETCHSECRET');
+  }
   await fetchVector('fetchPost', '/fetchpost?secret=FETCHPOSTSECRET', { method: 'POST', body: 'secret=FETCHPOSTSECRET' });
 
   if (sabotage === 'sync-throw') {
@@ -392,8 +413,16 @@ async function pageProbe(sinkOriginValue, sabotageValue) {
   }
   await websocketVector('websocket', '/ws?secret=WSSECRET');
   await eventsourceVector('eventsource', '/sse?secret=SSESECRET');
-  await beaconVector('beacon', '/beacon?secret=BEACONSECRET');
-  await workerVector('blobWorker', '/worker?secret=WORKERSECRET');
+  if (sabotage === 'beacon-false') {
+    record('beacon', 'exception', 'sendBeacon returned false and no violation was observed');
+  } else {
+    await beaconVector('beacon', '/beacon?secret=BEACONSECRET');
+  }
+  if (sabotage === 'worker-noviolation') {
+    record('blobWorker', 'exception', 'the worker failed to start and no worker-src violation was observed');
+  } else {
+    await workerVector('blobWorker', '/worker?secret=WORKERSECRET');
+  }
 
   // Markup and navigation transports: the page guard never sees these, so they
   // are fired from the top document.
@@ -470,7 +499,10 @@ const VECTORS = [
   { vector: 'stylesheet link', key: 'stylesheet', sinkPath: '/css', violation: /\/css\?/i },
   { vector: 'iframe navigation', key: 'iframe', sinkPath: '/frame', violation: /\/frame\?/i },
   { vector: 'form POST body', key: 'formPost', sinkPath: '/form', violation: /\/form\b/i },
-  { vector: 'blob worker fetch', key: 'blobWorker', sinkPath: '/worker', violation: /worker-src|worker/i }
+  // The worker's own fetch is blocked by connect-src, but a worker that never
+  // starts is only a block when worker-src enforcement was observed, so this
+  // vector matches the directive and nothing looser.
+  { vector: 'blob worker fetch', key: 'blobWorker', sinkPath: '/worker', violation: /worker-src/i }
 ];
 
 /** The verdict for one vector. Anything that is not a block is a failure. */

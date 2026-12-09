@@ -45,6 +45,12 @@ function egressSinkMiddleware() {
     if (!url.startsWith('/__egress-sink/')) { next(); return; }
     const state = { hits: sinkHits.slice(), operational: sinkOperational, port: sink.address() ? sink.address().port : 0 };
     if (url.startsWith('/__egress-sink/reset')) sinkHits.length = 0;
+    // Positive control: a request this browser makes over the allowed origin and
+    // this process records. It proves the listener records browser-originated
+    // traffic, which is what makes "it recorded nothing" meaningful.
+    if (url.startsWith('/__egress-sink/control')) {
+      sinkHits.push({ method: request.method, url: '/__egress-sink/control', body: '' });
+    }
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify(state));
   };
