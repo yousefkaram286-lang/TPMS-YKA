@@ -4,6 +4,7 @@ import { map, switchMap, catchError } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
 import { ProductService } from './product.service';
 import { LineService } from './line.service';
+import { resolveDuplicateKeyError } from '../utils/supabase-error.util';
 import { QualityTest } from '../models/quality-test.model';
 import { QualityCalculationUtil } from '../utils/quality-calculation.util';
 import { MasterDataUtil } from '../utils/master-data.util';
@@ -180,30 +181,10 @@ export class QualityService {
 
         return this.validateMasterReferences(record).pipe(
           switchMap(() => this.create(record)),
-          catchError(err => {
-            if (err?.code === '23505' || err?.message?.includes('duplicate key value') || err?.message?.includes('Key already exists')) {
-              return this.getById(record.id).pipe(
-                map(existing => {
-                   if (!existing) throw new Error('Duplicate key violation but record not found on fetch');
-                   return existing;
-                })
-              );
-            }
-            return throwError(() => err);
-          })
+          catchError(err => resolveDuplicateKeyError(err, id => this.getById(id), record.id))
         );
       }),
-      catchError(err => {
-        if (err?.code === '23505' || err?.message?.includes('duplicate key value') || err?.message?.includes('Key already exists')) {
-          return this.getById(record.id).pipe(
-            map(existing => {
-               if (!existing) throw new Error('Duplicate key violation but record not found on fetch');
-               return existing;
-            })
-          );
-        }
-        return throwError(() => err);
-      })
+      catchError(err => resolveDuplicateKeyError(err, id => this.getById(id), record.id))
     );
   }
 

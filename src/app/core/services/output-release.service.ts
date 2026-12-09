@@ -4,6 +4,7 @@ import { map, switchMap, catchError } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
 import { ProductService } from './product.service';
 import { LineService } from './line.service';
+import { resolveDuplicateKeyError } from '../utils/supabase-error.util';
 import { OutputRelease } from '../models/output-release.model';
 
 export interface OutputReleaseInput {
@@ -187,17 +188,9 @@ export class OutputReleaseService {
         );
       }),
       catchError(err => {
-        // Unique violation (23505) means concurrent race. The winner already
-        // persisted this submission; fetch and return it.
-        if (err?.code === '23505' || err?.message?.includes('duplicate key value')) {
-          return this.getById(deterministicId).pipe(
-            map(existing => {
-               if (!existing) throw new Error('Duplicate key violation but record not found on fetch');
-               return existing;
-            })
-          );
-        }
-        return throwError(() => err);
+        // Unique violation (23505) means a concurrent submission won the race.
+        // The winner already persisted this submission; fetch and return it.
+        return resolveDuplicateKeyError(err, id => this.getById(id), deterministicId);
       })
     );
   }

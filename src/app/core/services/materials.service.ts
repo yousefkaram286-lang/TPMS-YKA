@@ -6,6 +6,7 @@ import { ProductService } from './product.service';
 import { LineService } from './line.service';
 import { ShiftService } from './shift.service';
 import { MaterialService } from './material.service';
+import { resolveDuplicateKeyError } from '../utils/supabase-error.util';
 import { MaterialRecord, MaterialTransactionItem } from '../models/material-record.model';
 
 @Injectable({
@@ -156,31 +157,11 @@ export class MaterialsService {
 
         return this.validateMasterReferences(record).pipe(
           switchMap(() => this.create(record)),
-          catchError(err => {
-            // Unique violation (23505) means concurrent race
-            if (err?.code === '23505' || err?.message?.includes('duplicate key value') || err?.message?.includes('Key already exists')) {
-              return this.getById(record.id).pipe(
-                map(existing => {
-                   if (!existing) throw new Error('Duplicate key violation but record not found on fetch');
-                   return existing;
-                })
-              );
-            }
-            return throwError(() => err);
-          })
+          // Unique violation (23505) means a concurrent submission won the race.
+          catchError(err => resolveDuplicateKeyError(err, id => this.getById(id), record.id))
         );
       }),
-      catchError(err => {
-        if (err?.code === '23505' || err?.message?.includes('duplicate key value') || err?.message?.includes('Key already exists')) {
-          return this.getById(record.id).pipe(
-            map(existing => {
-               if (!existing) throw new Error('Duplicate key violation but record not found on fetch');
-               return existing;
-            })
-          );
-        }
-        return throwError(() => err);
-      })
+      catchError(err => resolveDuplicateKeyError(err, id => this.getById(id), record.id))
     );
   }
 
