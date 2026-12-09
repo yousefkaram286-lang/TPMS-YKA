@@ -43,7 +43,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { parseRuntimeConfig } = require('./runtime-config.cjs');
 const appConfig = require('./app-config.cjs');
 const { classify } = require('./supabase-key.cjs');
 
@@ -63,24 +63,53 @@ function sha256(file) {
 /**
  * Script tags from a served document, structurally.
  *
- * HTML comments are removed first: a regex over the raw document treats
- * `<!-- <script src="runtime-config.js"></script> -->` as a live script, which is
- * how a commented-out tag passed this gate. Attributes are parsed so `async`,
- * `defer` and `type` can be judged, and `index` records document order.
+ * Comments are removed first: a regex over the raw document treats
+ * `<!-- <script src="runtime-config.js"></script> -->` as a live script. The
+ * contents of raw-text elements (script, style, textarea, title, xmp, iframe,
+ * noembed, noframes, plaintext) and of inert containers (template, noscript) are
+ * skipped, because a parser that scans them finds script tags the browser never
+ * executes. Attributes are parsed so async, defer and type can be judged, and
+ * `index` records document order.
  */
+const RAW_TEXT_ELEMENTS = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext']);
+const INERT_ELEMENTS = new Set(['template', 'noscript']);
+
+function parseAttributes(text) {
+  const attrs = {};
+  const attrPattern = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+  let attr;
+  while ((attr = attrPattern.exec(text))) {
+    attrs[attr[1].toLowerCase()] = attr[2] ?? attr[3] ?? attr[4] ?? '';
+  }
+  return attrs;
+}
+
 function parseScriptTags(html) {
-  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
+  const source = html.replace(/<!--[\s\S]*?-->/g, '');
   const tags = [];
-  const tagPattern = /<script\b([^>]*)>/gi;
-  let match;
-  while ((match = tagPattern.exec(withoutComments))) {
-    const attrs = {};
-    const attrPattern = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
-    let attr;
-    while ((attr = attrPattern.exec(match[1]))) {
-      attrs[attr[1].toLowerCase()] = attr[2] ?? attr[3] ?? attr[4] ?? '';
+  let index = 0;
+  while (index < source.length) {
+    const open = source.indexOf('<', index);
+    if (open < 0) break;
+    const nameMatch = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(source.slice(open, open + 40));
+    if (!nameMatch) { index = open + 1; continue; }
+    const name = nameMatch[1].toLowerCase();
+    const tagEnd = source.indexOf('>', open);
+    if (tagEnd < 0) break;
+    const raw = source.slice(open, tagEnd + 1);
+    const attrs = parseAttributes(raw.slice(1 + name.length, raw.length - 1));
+    const selfClosing = /\/>$/.test(raw);
+    if (!selfClosing && (RAW_TEXT_ELEMENTS.has(name) || INERT_ELEMENTS.has(name))) {
+      // The browser treats these contents as text (raw text elements) or as a
+      // separate inert document (template, noscript with scripting enabled).
+      const close = new RegExp(`</${name}\\s*>`, 'gi');
+      close.lastIndex = tagEnd + 1;
+      const found = close.exec(source);
+      index = found ? close.lastIndex : source.length;
+    } else {
+      index = tagEnd + 1;
     }
-    tags.push({ index: match.index, attrs });
+    if (name === 'script') tags.push({ index: open, attrs });
   }
   return tags;
 }
@@ -104,17 +133,12 @@ function resolveServed(dist, src) {
   return candidate;
 }
 
-/** The runtime config file is plain JS that assigns window.__TPMS_CONFIG__. */
+/**
+ * The runtime config file is read as data, never executed: security/runtime-config.cjs
+ * parses one static object literal assignment and refuses everything else.
+ */
 function readRuntimeConfig(file) {
-  const source = fs.readFileSync(file, 'utf8');
-  const sandbox = { window: {}, self: undefined, globalThis: undefined };
-  sandbox.self = sandbox.window;
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(source, sandbox, { filename: file, timeout: 1000 });
-  const config = sandbox.window.__TPMS_CONFIG__ || {};
-  const key = typeof config.supabasePublishableKey === 'string' ? config.supabasePublishableKey.trim() : '';
-  const url = typeof config.supabaseUrl === 'string' ? config.supabaseUrl.trim() : '';
-  return { key, url };
+  return parseRuntimeConfig(fs.readFileSync(file, 'utf8'), path.basename(file));
 }
 
 const repo = path.resolve(__dirname, '..');
@@ -155,7 +179,7 @@ if (runtimeConfigPath) {
         problems.push(`the runtime config points at ${external.url} but security/app-config.cjs says ${appConfig.SUPABASE_URL}: one project, one URL`);
       }
     } catch (error) {
-      problems.push(`--runtime-config ${runtimeConfigPath} could not be evaluated: ${error.message}`);
+      problems.push(`--runtime-config ${runtimeConfigPath} could not be read: ${error.message}`);
     }
   }
 }
@@ -209,7 +233,7 @@ if (dist) {
         servedRuntimeKeys.set(path.relative(dist, file), { key: config.key, verdict });
         if (!verdict.ok) problems.push(`runtime-config.js in dist at ${path.relative(dist, file)}: ${verdict.reason} [${verdict.kind}]`);
       } catch (error) {
-        problems.push(`runtime-config.js in dist at ${path.relative(dist, file)} could not be evaluated: ${error.message}`);
+        problems.push(`runtime-config.js in dist at ${path.relative(dist, file)} could not be read: ${error.message}`);
       }
     }
 

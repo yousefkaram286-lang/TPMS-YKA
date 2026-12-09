@@ -223,7 +223,42 @@ result = runGate(['--runtime-config', runtimeFile('runtime-config.empty.js', 'wi
 check('a runtime config with no key fails', result.code === 1 && /runtime key in/.test(result.out), result.out);
 
 result = runGate(['--runtime-config', runtimeFile('runtime-config.broken.js', 'window.__TPMS_CONFIG__ = {;\n')], GOOD_KEY);
-check('an unparsable runtime config fails', result.code === 1 && /could not be evaluated/.test(result.out), result.out);
+check('an unparsable runtime config fails', result.code === 1 && /could not be read/.test(result.out), result.out);
+
+console.log('the gate never executes the runtime config (P1-01)');
+const malicious = [
+  ['reads process.env', "window.__TPMS_CONFIG__ = { supabasePublishableKey: process.env.TPMS_SUPABASE_PUBLISHABLE_KEY };\n"],
+  ['calls a function', "window.__TPMS_CONFIG__ = { supabasePublishableKey: (process.exitCode = 0, 'sb_publishable_test_key_for_unit_tests_only') };\n"],
+  ['assigns process.exitCode first', "process.exitCode = 0;\nwindow.__TPMS_CONFIG__ = { supabasePublishableKey: 'sb_publishable_test_key_for_unit_tests_only' };\n"],
+  ['assigns process.exitCode after', "window.__TPMS_CONFIG__ = { supabasePublishableKey: 'sb_publishable_test_key_for_unit_tests_only' };\nprocess.exitCode = 0;\n"],
+  ['uses a template literal', "window.__TPMS_CONFIG__ = { supabasePublishableKey: `sb_publishable_test_key_for_unit_tests_only` };\n"],
+  ['defines a getter', "window.__TPMS_CONFIG__ = { get supabasePublishableKey() { return 'sb_publishable_test_key_for_unit_tests_only'; } };\n"],
+  ['uses a nested object', "window.__TPMS_CONFIG__ = { supabasePublishableKey: { toString: 1 } };\n"],
+  ['requires a module', "window.__TPMS_CONFIG__ = { supabasePublishableKey: require('fs').readFileSync('/etc/passwd', 'utf8') };\n"]
+];
+for (const [name, body] of malicious) {
+  const file = runtimeFile(`malicious-${name.replace(/[^a-z]+/gi, '-')}.js`, body);
+  const run = runGate(['--runtime-config', file], '');
+  check(`a runtime config that ${name} fails`, run.code === 1 && !/RESULT: PASS/.test(run.out), run.out);
+  check(`a runtime config that ${name} cannot change the gate's exit code`, run.code === 1, `exit ${run.code}`);
+}
+const exitCodeProbe = runtimeFile('exitcode-probe.js', "window.__TPMS_CONFIG__ = { supabasePublishableKey: 'sb_publishable_test_key_for_unit_tests_only' };\nprocess.exitCode = 0;\n");
+const probeRun = spawnSync(process.execPath, ['-e', `const { parseRuntimeConfig } = require(${JSON.stringify(path.join(__dirname, 'runtime-config.cjs'))}); try { parseRuntimeConfig(require('fs').readFileSync(${JSON.stringify(exitCodeProbe)}, 'utf8')); console.log('PARSED'); } catch (error) { console.log('REFUSED ' + error.code); }`], { encoding: 'utf8' });
+check('the parser refuses the file without running it', /REFUSED RUNTIME_CONFIG_NOT_STATIC/.test(probeRun.stdout), probeRun.stdout);
+
+console.log('inert HTML contexts (P1-02)');
+const inertCases = [
+  ['template', `<template><script src="runtime-config.js"></script></template>${BUNDLE_TAG}`],
+  ['textarea', `<textarea><script src="runtime-config.js"></script></textarea>${BUNDLE_TAG}`],
+  ['noscript', `<noscript><script src="runtime-config.js"></script></noscript>${BUNDLE_TAG}`],
+  ['title', `<title><script src="runtime-config.js"></script></title>${BUNDLE_TAG}`],
+  ['iframe srcdoc text', `<iframe srcdoc="x"></iframe><script>var s = '<script src="runtime-config.js"><\/script>';</script>${BUNDLE_TAG}`]
+];
+for (const [name, html] of inertCases) {
+  const dir = makeDist(`inert-${name.replace(/[^a-z]+/gi, '-')}`, { html });
+  const run = runGate(['--dist', dir, '--runtime-config', goodRuntime], '');
+  check(`a runtime script inside ${name} is not a live script`, run.code === 1 && !/RESULT: PASS/.test(run.out), run.out);
+}
 
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log('');
