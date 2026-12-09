@@ -8,7 +8,16 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "start:isolated": "ng serve --configuration isolated --host localhost --port 4300",
-    "test:safe": "ng test --watch=false --karma-config karma.safe.conf.cjs"
+    "test:safe": "ng test --watch=false --karma-config karma.safe.conf.cjs",
+    "serve:dist": "node security/serve-dist.cjs dist/tpms-web/browser production 4400",
+    "verify:csp": "node security/check-csp-consistency.cjs",
+    "verify:egress": "node security/verify-egress.cjs",
+    "start:isolated:netns": "bash security/run-isolated-netns.sh -- npm run start:isolated",
+    "test:safe:netns": "bash security/run-isolated-netns.sh -- npm run test:safe",
+    "csp:hash": "node security/print-inline-handler-hash.cjs",
+    "csp:sync": "node security/generate-policy-artifacts.cjs",
+    "smoke:csp": "node security/smoke-csp-header.cjs",
+    "probe:navigation": "node security/probe-navigation.cjs"
   },
   "private": true,
   "dependencies": {

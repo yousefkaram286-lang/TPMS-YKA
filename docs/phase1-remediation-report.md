@@ -111,7 +111,9 @@
 - `angular.json`، `package.json`، `tsconfig.spec.json`، `karma.safe.conf.cjs`.
 - تحديثات محاكيات الاختبارات فقط في `materials.service.spec.ts` و`output-release.service.spec.ts` و`production.service.spec.ts` و`shell.component.spec.ts`؛ timeout صريح لتحميل مكتبات PDF في `report.service.spec.ts`.
 
-**التنفيذ:** bootstrap منفصل على 4300، مستخدم صناعي وخدمات داخل الذاكرة، وبدون appConfig الإنتاجي أو initializers العادية. عميل العرض يرفض insert/update/upsert/delete/RPC. يوجد شريط واضح بأن البيانات صناعية. guard يمنع fetch وXHR وWebSocket وEventSource وsendBeacon إلى Supabase وإلى أي origin خارجي، بما في ذلك الأسماء المستعارة؛ وتوجد سياسة `connect-src 'self'` داخل التطبيق المعزول.
+**التنفيذ:** bootstrap منفصل على 4300، مستخدم صناعي وخدمات داخل الذاكرة، وبدون appConfig الإنتاجي أو initializers العادية. عميل العرض يرفض insert/update/upsert/delete/RPC. يوجد شريط واضح بأن البيانات صناعية.
+
+**الحد الأمني (تصحيح بعد مراجعة F1):** الحد الفعلي هو هيدر `Content-Security-Policy` في الردود، يُقدَّم من `angular.json` لخادم التطوير المعزول، ومن `karma.safe.conf.cjs` لـKarma، ومن `security/serve-dist.cjs` (أو إعداد الاستضافة) للبناء الساكن؛ والمصدر الواحد للسياسة هو `security/csp-policy.cjs`. التطبيق المعزول يرفض الإقلاع إذا غاب الهيدر. الـguard في `network-guard.ts` دفاع إضافي فقط وليس الحد الأمني: فهو لا يرى مسارات الصور والسكربتات وأوراق الأنماط وiframe وإرسال النماذج والعمال. التفاصيل والأدلة وحدود ما لم يُتحقق منه في [security/network-isolation.md](security/network-isolation.md).
 
 **الاختبارات:** منع GET/POST/PATCH/DELETE، اتصالات realtime/الأحداث/beacon، alias خارجي، رفض mutations وRPC، copies مستقلة من fixtures، فشل استعلام صناعي، ثم المجموعة الكاملة 613/613 PASS. جرى تحديث محاكي الاختبارات القديمة لتمثيل `eq(session_id)` وخطأ PostgreSQL 23505 داخل الذاكرة؛ لم يتغير منطق خدمات Production أو Output Release. اختبارات كود الترحيل الموجودة أصلًا تعمل على محاكيات داخل الذاكرة فقط؛ لم يطبق أي ترحيل على قاعدة بيانات.
 

@@ -1,4 +1,4 @@
-import { installSupabaseNetworkGuard, isSupabaseUrl } from './network-guard';
+import { guardedWorkerSource, installSupabaseNetworkGuard, isSupabaseUrl } from './network-guard';
 
 describe('isolated Supabase network boundary', () => {
   beforeAll(() => installSupabaseNetworkGuard());
@@ -22,5 +22,19 @@ describe('isolated Supabase network boundary', () => {
     expect(() => new WebSocket('wss://synthetic.supabase.co/realtime/v1')).toThrowError(/blocked/);
     expect(() => new EventSource('https://synthetic.supabase.co/events')).toThrowError(/blocked/);
     expect(() => navigator.sendBeacon('https://synthetic.supabase.co/rest/v1/products')).toThrowError(/blocked/);
+  });
+  it('blocks cross-origin workers and service workers', () => {
+    expect(() => new Worker('https://synthetic.supabase.co/worker.js')).toThrowError(/blocked/);
+    expect(() => navigator.serviceWorker.register('https://synthetic.supabase.co/sw.js')).toThrowError(/blocked/);
+  });
+  it('refuses workers whose source it cannot wrap', () => {
+    const blobUrl = URL.createObjectURL(new Blob(['self.postMessage(1)'], { type: 'text/javascript' }));
+    expect(() => new Worker(blobUrl)).toThrowError(/cannot be wrapped/);
+  });
+  it('wraps a same-origin worker source with the in-worker guard before loading it', () => {
+    const source = guardedWorkerSource('http://localhost:4300/assets/worker.js');
+    expect(source).toContain('http://localhost:4300/assets/worker.js');
+    expect(source).toContain('blocked in isolated tests (worker scope)');
+    expect(source.trim().endsWith(';')).toBeTrue();
   });
 });
