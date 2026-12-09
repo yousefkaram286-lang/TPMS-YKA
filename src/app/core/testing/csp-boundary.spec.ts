@@ -56,6 +56,12 @@ async function openChildDocument(): Promise<ChildDocument> {
   return { frame, win, doc: win.document };
 }
 
+// This spec fires eleven transports at a real socket and waits for each one to
+// settle, so the 5s default is too tight for the work it does: on a loaded
+// machine it timed out with the verdict still unknown. The assertions are
+// unchanged; only the time allowed to reach them is.
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 20000;
+
 describe('CSP response-header boundary', () => {
   let policy = '';
   let directives: Record<string, string[]> = {};
