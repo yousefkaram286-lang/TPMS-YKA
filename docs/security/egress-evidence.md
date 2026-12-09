@@ -334,3 +334,17 @@ read, so `sent` and `blocked` are different claims; a refused worker fetch needs
 `connect-src` violation naming `/worker`; `worker.onerror` needs a `worker-src`
 violation for the worker's own blob URL, which is what Chrome reports; and an XHR,
 WebSocket or EventSource error is accepted only with its own violation.
+
+## Revision 5: the worker has two failure modes, and one of them is unprovable
+
+The worker vector expected `worker-src` for every failure. A worker that starts
+and whose own fetch is refused is a `connect-src` decision naming `/worker`, so
+the vector now picks the evidence that matches the failure it actually saw.
+
+That case exposed something worth recording: Chrome emits no page-level
+`securitypolicyviolation` for a fetch refused inside a blob worker. A worker that
+started and was refused therefore cannot be proven to have been blocked by CSP
+from the page, and the gate now says NOT VERIFIED and exits non-zero instead of
+guessing in either direction. The selftest serves a policy that allows the blob
+worker and refuses its fetch (`worker-src blob:` with `connect-src 'self'`) and
+pins that outcome.

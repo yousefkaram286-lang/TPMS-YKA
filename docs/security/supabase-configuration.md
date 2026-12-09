@@ -182,3 +182,26 @@ segments and placeholder names. The Node suite asserts the classifier matches th
 recorded verdicts and that the file is what the generator produces; the browser
 suite asserts the same verdicts. The two implementations now have to agree on 81
 cases rather than on a short list somebody chose.
+
+## Revision 5: the gate reads the runtime config, it does not run it
+
+`readRuntimeConfig()` used `vm.runInNewContext`, and a sandbox is not a security
+boundary: code inside it reached the Node process and could set
+`process.exitCode` while the gate still printed PASS.
+
+`security/runtime-config.cjs` now parses the file as data. It accepts exactly one
+assignment of a flat object literal to `window.__TPMS_CONFIG__`, with identifier
+or quoted keys and string, number, boolean or null values. Everything else is
+refused with a reason: any expression, call, identifier value, template literal,
+array, nested object, getter, spread, a second statement, or an assignment to
+anything but that global. Nothing in the file is evaluated, so nothing in it can
+reach `process`. `test:release-gate` runs eight malicious configs (reading
+`process.env`, a call with a side effect, `process.exitCode` before and after the
+assignment, a template literal, a getter, a nested object, a `require`) and each
+one exits non-zero without printing PASS.
+
+The script-tag scan no longer treats every `<script` in the document as live. The
+contents of raw-text elements (script, style, textarea, title, xmp, iframe,
+noembed, noframes, plaintext) and of inert containers (template, noscript) are
+skipped, so a tag inside `<template>`, `<textarea>` or `<noscript>` is not a
+script the browser will execute. Tests cover each of those contexts.
