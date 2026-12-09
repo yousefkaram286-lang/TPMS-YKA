@@ -124,6 +124,18 @@ export function classifySupabaseKey(rawKey: string): KeyVerdict {
   if (parts.length === 3) {
     let payload: any;
     try {
+      // Same rule as security/supabase-key.cjs: the segment is checked before it
+      // is decoded, so a character Node's decoder would silently drop and atob
+      // would reject is rejected on both sides.
+      if (!parts[0]) throw new Error('the header segment is empty');
+      if (!parts[2]) throw new Error('the signature segment is empty');
+      // Exactly the segments security/supabase-key.cjs inspects: header and
+      // payload. The signature segment is required to be present but is not
+      // decoded, so both sides accept and reject the same keys.
+      for (const [segment, what] of [[parts[0], 'header'], [parts[1], 'payload']] as Array<[string, string]>) {
+        if (!/^[A-Za-z0-9_-]+$/.test(segment)) throw new Error(`the ${what} segment contains characters that are not base64url`);
+        if (segment.length % 4 === 1) throw new Error(`the ${what} segment has a base64url length that cannot decode`);
+      }
       const body = parts[1].replace(/-/g, '+').replace(/_/g, '/');
       const padded = body + '='.repeat((4 - (body.length % 4)) % 4);
       payload = JSON.parse(atob(padded));

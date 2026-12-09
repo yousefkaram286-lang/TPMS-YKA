@@ -9,6 +9,7 @@ import {
 import { SupabaseService } from '../services/supabase.service';
 import generatedPolicy from '../testing/csp-policy.generated.json';
 import keyVectors from './supabase-key-vectors.json';
+import keyCorpus from './supabase-key-corpus.json';
 
 /**
  * The application must never authenticate with a placeholder, and it must never
@@ -107,6 +108,23 @@ describe('Supabase key classification agrees with the shared vectors', () => {
       expect(verdict.kind).toBe(vector.kind);
     });
   }
+
+  it('agrees with the Node classifier on the whole differential corpus', () => {
+    const mismatches: string[] = [];
+    for (const item of (keyCorpus as { cases: Array<{ key: string; ok: boolean; kind: string }> }).cases) {
+      const verdict = classifySupabaseKey(item.key);
+      if (verdict.ok !== item.ok || verdict.kind !== item.kind) {
+        mismatches.push(`${JSON.stringify(item.key).slice(0, 60)} expected ok=${item.ok} kind=${item.kind}, got ok=${verdict.ok} kind=${verdict.kind}`);
+      }
+    }
+    expect(mismatches).withContext(mismatches.join(' | ')).toEqual([]);
+  });
+
+  it('rejects the malformed JWT that Node used to accept and the browser rejected', () => {
+    const verdict = classifySupabaseKey('header.eyJyb2xlIjoiYW5vbiJ9@.signature');
+    expect(verdict.ok).toBeFalse();
+    expect(verdict.kind).toBe('malformed');
+  });
 
   it('refuses a service-role JWT at the configuration layer, not only in classification', () => {
     const verdict = classifySupabaseKey(serviceRoleJwt());

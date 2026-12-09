@@ -1,16 +1,140 @@
 [
-  { "key": "", "ok": false, "kind": "missing", "why": "nothing is configured" },
-  { "key": "   ", "ok": false, "kind": "missing", "why": "whitespace is not a key" },
-  { "key": "REDACTED_SUPABASE_KEY", "ok": false, "kind": "placeholder", "why": "the authentic snapshot placeholder" },
-  { "key": "sb_publishable_EXAMPLE_REPLACE_ME", "ok": false, "kind": "placeholder", "why": "the documented example value" },
-  { "key": "sb_publishable_placeholder_value", "ok": false, "kind": "placeholder", "why": "a placeholder by name" },
-  { "key": "sb_publishable_test_key_for_unit_tests_only", "ok": true, "kind": "publishable", "why": "a real sb_publishable_ key" },
-  { "key": "sb_publishable_short", "ok": false, "kind": "malformed", "why": "too short to be a key" },
-  { "key": "sb_secret_never_in_a_browser", "ok": false, "kind": "secret", "why": "a secret key" },
-  { "key": "not-a-key", "ok": false, "kind": "malformed", "why": "neither form" },
-  { "key": "header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature", "ok": false, "kind": "service-role", "why": "legacy JWT with role service_role" },
-  { "key": "header.eyJyb2xlIjoiYW5vbiJ9.signature", "ok": true, "kind": "legacy-anon", "why": "legacy JWT with role anon" },
-  { "key": "header.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.signature", "ok": false, "kind": "unknown-role", "why": "legacy JWT with a role that is not anon" },
-  { "key": "header.bnVsbA.signature", "ok": false, "kind": "malformed", "why": "the payload is not an object" },
-  { "key": "header.@@@not-base64@@@.signature", "ok": false, "kind": "malformed", "why": "the payload does not decode" }
+  {
+    "key": "",
+    "ok": false,
+    "kind": "missing",
+    "why": "nothing is configured"
+  },
+  {
+    "key": "   ",
+    "ok": false,
+    "kind": "missing",
+    "why": "whitespace is not a key"
+  },
+  {
+    "key": "REDACTED_SUPABASE_KEY",
+    "ok": false,
+    "kind": "placeholder",
+    "why": "the authentic snapshot placeholder"
+  },
+  {
+    "key": "sb_publishable_EXAMPLE_REPLACE_ME",
+    "ok": false,
+    "kind": "placeholder",
+    "why": "the documented example value"
+  },
+  {
+    "key": "sb_publishable_placeholder_value",
+    "ok": false,
+    "kind": "placeholder",
+    "why": "a placeholder by name"
+  },
+  {
+    "key": "sb_publishable_test_key_for_unit_tests_only",
+    "ok": true,
+    "kind": "publishable",
+    "why": "a real sb_publishable_ key"
+  },
+  {
+    "key": "sb_publishable_short",
+    "ok": false,
+    "kind": "malformed",
+    "why": "too short to be a key"
+  },
+  {
+    "key": "sb_secret_never_in_a_browser",
+    "ok": false,
+    "kind": "secret",
+    "why": "a secret key"
+  },
+  {
+    "key": "not-a-key",
+    "ok": false,
+    "kind": "malformed",
+    "why": "neither form"
+  },
+  {
+    "key": "header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature",
+    "ok": false,
+    "kind": "service-role",
+    "why": "legacy JWT with role service_role"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9.signature",
+    "ok": true,
+    "kind": "legacy-anon",
+    "why": "legacy JWT with role anon"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.signature",
+    "ok": false,
+    "kind": "unknown-role",
+    "why": "legacy JWT with a role that is not anon"
+  },
+  {
+    "key": "header.bnVsbA.signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "the payload is not an object"
+  },
+  {
+    "key": "header.@@@not-base64@@@.signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "the payload does not decode"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9@.signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "the reproduced case: Node's decoder ignored '@', the browser rejected it"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9=.signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "padding inside a base64url segment"
+  },
+  {
+    "key": "header..signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "empty payload segment"
+  },
+  {
+    "key": ".eyJyb2xlIjoiYW5vbiJ9.sig",
+    "ok": false,
+    "kind": "malformed",
+    "why": "empty header segment"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9.",
+    "ok": false,
+    "kind": "malformed",
+    "why": "empty signature segment"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9",
+    "ok": false,
+    "kind": "malformed",
+    "why": "two segments"
+  },
+  {
+    "key": "a.b.c.d",
+    "ok": false,
+    "kind": "malformed",
+    "why": "four segments"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9A.signature",
+    "ok": false,
+    "kind": "malformed",
+    "why": "a base64url length that cannot decode"
+  },
+  {
+    "key": "header.eyJyb2xlIjoiYW5vbiJ9.signature.extra",
+    "ok": false,
+    "kind": "malformed",
+    "why": "four segments with a valid payload"
+  }
 ]

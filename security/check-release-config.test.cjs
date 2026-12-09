@@ -3,8 +3,8 @@
 /**
  * Regression tests for the release gate.
  *
- * Every case that a reviewer called a false pass is here, and each one asserts
- * that the gate exits non-zero. The gate is run as a child process with the same
+ * Every case a reviewer reported as a false pass is here, and each one asserts
+ * the gate exits non-zero. The gate is run as a child process with the same
  * command a release engineer would type, so these tests exercise the real entry
  * point rather than a helper it calls.
  *
@@ -21,8 +21,8 @@ const repo = path.resolve(__dirname, '..');
 const gate = path.join(__dirname, 'check-release-config.cjs');
 const vectors = JSON.parse(fs.readFileSync(path.join(repo, 'src/app/core/config/supabase-key-vectors.json'), 'utf8'));
 const SERVICE_ROLE_JWT = 'header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature';
-const ANON_JWT = 'header.eyJyb2xlIjoiYW5vbiJ9.signature';
 const GOOD_KEY = 'sb_publishable_test_key_for_unit_tests_only';
+const OTHER_KEY = 'sb_publishable_a_different_real_key_here';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'release-gate-'));
 
 let failures = 0;
@@ -45,20 +45,33 @@ function runGate(args, envKey) {
   return { code: result.status, out: `${result.stdout}${result.stderr}` };
 }
 
+const BUNDLE_TAG = '<script src="main-ABC123.js" type="module"></script>';
+const RUNTIME_TAG = '<script src="runtime-config.js"></script>';
+
+/**
+ * A dist directory the way a build produces one. `html` overrides the document
+ * body, `runtimeFiles` maps a relative path to the file's content (or null to
+ * omit it), so each test can state the artifact it means.
+ */
 function makeDist(name, options = {}) {
   const dir = path.join(TMP, name);
   fs.mkdirSync(dir, { recursive: true });
   const bundle = path.join(dir, 'main-ABC123.js');
   fs.writeFileSync(bundle, `const url = '${appConfig.SUPABASE_URL}';\n`);
-  const runtimeTag = '<script src="runtime-config.js"></script>\n';
-  const bundleTag = '<script src="main-ABC123.js" type="module"></script>\n';
-  const order = options.runtimeAfterBundle ? bundleTag + runtimeTag : runtimeTag + bundleTag;
-  const head = options.noRuntimeTag ? bundleTag : order;
-  fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><html><body>${head}</body></html>`);
-  if (!options.noRuntimeFile) {
-    fs.writeFileSync(path.join(dir, 'runtime-config.js'), `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${options.runtimeKey || GOOD_KEY}' };\n`);
-  }
   if (options.buildKeyInBundle) fs.appendFileSync(bundle, `const key = '${options.buildKeyInBundle}';\n`);
+
+  const head = options.html !== undefined ? options.html : `${RUNTIME_TAG}\n${BUNDLE_TAG}`;
+  fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><html><body>${head}</body></html>`);
+
+  const runtimeFiles = options.runtimeFiles !== undefined
+    ? options.runtimeFiles
+    : { 'runtime-config.js': `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${options.runtimeKey || GOOD_KEY}' };\n` };
+  for (const [relative, content] of Object.entries(runtimeFiles)) {
+    if (content === null) continue;
+    const full = path.join(dir, relative);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
   return dir;
 }
 
@@ -67,6 +80,7 @@ function runtimeFile(name, body) {
   fs.writeFileSync(file, body);
   return file;
 }
+const runtimeConfig = key => `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${key}' };\n`;
 
 console.log('supabase-key classifier against the shared vectors');
 for (const vector of vectors) {
@@ -77,6 +91,22 @@ for (const vector of vectors) {
     `got ok=${verdict.ok} kind=${verdict.kind} reason=${verdict.reason}`
   );
 }
+
+console.log('differential corpus (Node side)');
+const corpusPath = path.join(repo, 'src/app/core/config/supabase-key-corpus.json');
+const corpus = JSON.parse(fs.readFileSync(corpusPath, 'utf8'));
+const regenerated = spawnSync(process.execPath, [path.join(__dirname, 'generate-key-corpus.cjs')], { encoding: 'utf8' });
+check('the committed corpus matches the generator', regenerated.stdout.trim() === JSON.stringify(corpus, null, 2).trim(), 'run node security/generate-key-corpus.cjs > src/app/core/config/supabase-key-corpus.json');
+let corpusMismatch = 0;
+for (const item of corpus.cases) {
+  const verdict = classify(item.key);
+  if (verdict.ok !== item.ok || verdict.kind !== item.kind) {
+    corpusMismatch += 1;
+    console.log(`       mismatch: ${JSON.stringify(item.key).slice(0, 50)} expected ok=${item.ok} kind=${item.kind}, got ok=${verdict.ok} kind=${verdict.kind}`);
+  }
+}
+check(`${corpus.count} corpus cases classify as recorded`, corpusMismatch === 0, `${corpusMismatch} mismatch(es)`);
+check('the reproduced malformed JWT is rejected', classify('header.eyJyb2xlIjoiYW5vbiJ9@.signature').ok === false, 'the @ segment must not decode');
 
 console.log('build-time configuration');
 let result = runGate([], GOOD_KEY);
@@ -99,59 +129,100 @@ result = runGate([], 'header.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.signature');
 check('a JWT with an unknown role fails', result.code === 1 && /unknown-role/.test(result.out), result.out);
 
 console.log('runtime configuration');
-const runtimeGood = runtimeFile('runtime-config.good.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${GOOD_KEY}' };\n`);
-const runtimeServiceRole = runtimeFile('runtime-config.service-role.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${SERVICE_ROLE_JWT}' };\n`);
-const runtimeExample = runtimeFile('runtime-config.example.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: 'sb_publishable_EXAMPLE_REPLACE_ME' };\n`);
+const goodRuntime = runtimeFile('runtime-config.good.js', runtimeConfig(GOOD_KEY));
+const otherRuntime = runtimeFile('runtime-config.other.js', runtimeConfig(OTHER_KEY));
 
-const distRuntime = makeDist('runtime-ok', { runtimeKey: GOOD_KEY });
-result = runGate(['--dist', distRuntime, '--runtime-config', runtimeGood], '');
+const distRuntime = makeDist('runtime-ok');
+result = runGate(['--dist', distRuntime, '--runtime-config', goodRuntime], '');
 check('a runtime-only key passes and needs no committed key', result.code === 0, result.out);
-check('the gate reports the runtime script loads first', /runtime config before the Angular bundle/.test(result.out), result.out);
+check('the gate reports the served runtime config and its load order', /loaded before the Angular bundle/.test(result.out), result.out);
+check('the gate says the runtime route was verified', /runtime route: verified against the file dist serves/.test(result.out), result.out);
 
-result = runGate(['--dist', distRuntime, '--runtime-config', runtimeServiceRole], '');
-check('a service-role key in the runtime config fails', result.code === 1 && /service_role|service-role/.test(result.out), result.out);
+result = runGate(['--dist', distRuntime, '--runtime-config', runtimeFile('runtime-config.sr.js', runtimeConfig(SERVICE_ROLE_JWT))], '');
+check('a service-role key in the external runtime config fails', result.code === 1 && /service_role|service-role/.test(result.out), result.out);
 
-result = runGate(['--dist', distRuntime, '--runtime-config', runtimeExample], '');
-check('an example key in the runtime config fails', result.code === 1 && /placeholder/.test(result.out), result.out);
+result = runGate(['--dist', distRuntime, '--runtime-config', runtimeFile('runtime-config.example.js', runtimeConfig('sb_publishable_EXAMPLE_REPLACE_ME'))], '');
+check('an example key in the external runtime config fails', result.code === 1 && /placeholder/.test(result.out), result.out);
 
-const distNoTag = makeDist('no-tag', { noRuntimeTag: true });
-result = runGate(['--dist', distNoTag, '--runtime-config', runtimeGood], '');
-check('a served index.html without the runtime script fails', result.code === 1 && /does not load a runtime-config\.js/.test(result.out), result.out);
+// Reproduced false pass A: the external file and the served file hold different
+// but individually valid publishable keys.
+const distOtherServed = makeDist('served-other-key', { runtimeKey: OTHER_KEY });
+result = runGate(['--dist', distOtherServed, '--runtime-config', goodRuntime], '');
+check('an external file that is not the served file fails', result.code === 1 && /is not the file that dist serves/.test(result.out), result.out);
 
-const distLate = makeDist('late-tag', { runtimeAfterBundle: true });
-result = runGate(['--dist', distLate, '--runtime-config', runtimeGood], '');
+// Reproduced false pass B: a script tag inside an HTML comment.
+const distComment = makeDist('comment-tag', { html: `<!-- ${RUNTIME_TAG} -->\n${BUNDLE_TAG}` });
+result = runGate(['--dist', distComment, '--runtime-config', goodRuntime], '');
+check('a runtime script tag inside an HTML comment is not a script tag', result.code === 1 && /does not load a runtime-config\.js|never loads it/.test(result.out), result.out);
+
+// Reproduced false pass C: a secret key in dist with no --runtime-config.
+const distSecret = makeDist('secret-in-dist', { runtimeKey: 'sb_secret_never_in_a_browser' });
+result = runGate(['--dist', distSecret], GOOD_KEY);
+check('a secret key in dist fails even without --runtime-config', result.code === 1 && /secret/.test(result.out), result.out);
+
+console.log('runtime artifact binding');
+const asyncDist = makeDist('async', { html: `<script src="runtime-config.js" async></script>\n${BUNDLE_TAG}` });
+result = runGate(['--dist', asyncDist, '--runtime-config', goodRuntime], '');
+check('an async runtime script fails', result.code === 1 && /loaded with async/.test(result.out), result.out);
+
+const deferDist = makeDist('defer', { html: `<script src="runtime-config.js" defer></script>\n${BUNDLE_TAG}` });
+result = runGate(['--dist', deferDist, '--runtime-config', goodRuntime], '');
+check('a deferred runtime script fails', result.code === 1 && /loaded with defer/.test(result.out), result.out);
+
+const moduleDist = makeDist('module-type', { html: `<script type="module" src="runtime-config.js"></script>\n${BUNDLE_TAG}` });
+result = runGate(['--dist', moduleDist, '--runtime-config', goodRuntime], '');
+check('a module-type runtime script fails', result.code === 1 && /not a classic script/.test(result.out), result.out);
+
+const duplicateDist = makeDist('duplicate', { html: `${RUNTIME_TAG}\n${RUNTIME_TAG}\n${BUNDLE_TAG}` });
+result = runGate(['--dist', duplicateDist, '--runtime-config', goodRuntime], '');
+check('two runtime config scripts fail', result.code === 1 && /loads 2 runtime config scripts/.test(result.out), result.out);
+
+const lateDist = makeDist('late', { html: `${BUNDLE_TAG}\n${RUNTIME_TAG}` });
+result = runGate(['--dist', lateDist, '--runtime-config', goodRuntime], '');
 check('a runtime script after the bundle fails', result.code === 1 && /after the Angular bundle/.test(result.out), result.out);
 
-const distNoFile = makeDist('no-file', { noRuntimeFile: true });
-result = runGate(['--dist', distNoFile, '--runtime-config', runtimeGood], '');
-check('a missing served runtime-config.js is reported, not assumed present', /no runtime-config\.js is present/.test(result.out), result.out);
+const noBundleDist = makeDist('no-bundle', { html: RUNTIME_TAG });
+result = runGate(['--dist', noBundleDist, '--runtime-config', goodRuntime], '');
+check('an index.html with no bundle script fails the ordering proof', result.code === 1 && /no recognisable Angular bundle script/.test(result.out), result.out);
 
-const distBadServed = makeDist('bad-served', { runtimeKey: SERVICE_ROLE_JWT });
-result = runGate(['--dist', distBadServed, '--runtime-config', runtimeGood], '');
-check('a served runtime-config.js with a service-role key fails', result.code === 1, result.out);
+const remoteDist = makeDist('remote', { html: '<script src="https://cdn.example/runtime-config.js"></script>\n' + BUNDLE_TAG });
+result = runGate(['--dist', remoteDist, '--runtime-config', goodRuntime], '');
+check('a remote runtime script fails as unverifiable', result.code === 1 && /outside this build/.test(result.out), result.out);
 
-const distBuild = makeDist('build-key', { buildKeyInBundle: GOOD_KEY });
+const unexpectedPath = makeDist('unexpected-path', { html: '<script src="assets/runtime-config.js"></script>\n' + BUNDLE_TAG });
+result = runGate(['--dist', unexpectedPath, '--runtime-config', goodRuntime], '');
+check('a runtime config at a path the document does not reference fails', result.code === 1, result.out);
+
+const notLoaded = makeDist('not-loaded', { html: BUNDLE_TAG });
+result = runGate(['--dist', notLoaded], GOOD_KEY);
+check('a runtime-config.js in dist that the document never loads fails', result.code === 1 && /never loads it/.test(result.out), result.out);
+
+const missingServed = makeDist('missing-served', { runtimeFiles: { 'runtime-config.js': null } });
+result = runGate(['--dist', missingServed, '--runtime-config', goodRuntime], '');
+check('a referenced runtime config missing from dist fails as NOT VERIFIED', result.code === 1 && /is not present in dist/.test(result.out), result.out);
+
+const buildOnly = makeDist('build-only', { html: BUNDLE_TAG, runtimeFiles: {}, buildKeyInBundle: GOOD_KEY });
+result = runGate(['--dist', buildOnly], GOOD_KEY);
+check('a build-time-only release passes and says the runtime route is NOT VERIFIED', result.code === 0 && /runtime route: NOT VERIFIED/.test(result.out) && /PASS \(build-time route only/.test(result.out), result.out);
+
+const distBuild = makeDist('build-key', { html: BUNDLE_TAG, runtimeFiles: {}, buildKeyInBundle: GOOD_KEY });
 result = runGate(['--dist', distBuild], GOOD_KEY);
 check('a build-time key present in the bundle passes', result.code === 0, result.out);
 
-const distDropped = makeDist('dropped');
+const distDropped = makeDist('dropped', { html: BUNDLE_TAG, runtimeFiles: {} });
 result = runGate(['--dist', distDropped], GOOD_KEY);
 check('a build that dropped the injected key fails', result.code === 1 && /dropped the injection/.test(result.out), result.out);
 
-const runtimeOther = runtimeFile('runtime-config.other.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: 'sb_publishable_a_different_real_key_here' };\n`);
-result = runGate(['--runtime-config', runtimeOther], GOOD_KEY);
-check('a build key and a runtime key that disagree fail', result.code === 1 && /disagree/.test(result.out), result.out);
+result = runGate(['--runtime-config', otherRuntime], GOOD_KEY);
+check('a build key and an external runtime key that disagree fail', result.code === 1 && /disagree|is not the file that dist serves/.test(result.out), result.out);
 
-const runtimeBadUrl = runtimeFile('runtime-config.bad-url.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${GOOD_KEY}', supabaseUrl: 'https://elsewhere.example' };\n`);
-result = runGate(['--runtime-config', runtimeBadUrl], GOOD_KEY);
+result = runGate(['--runtime-config', runtimeFile('runtime-config.bad-url.js', `window.__TPMS_CONFIG__ = { supabasePublishableKey: '${GOOD_KEY}', supabaseUrl: 'https://elsewhere.example' };\n`)], GOOD_KEY);
 check('a runtime config pointing at another project fails', result.code === 1 && /one project, one URL/.test(result.out), result.out);
 
-const runtimeEmpty = runtimeFile('runtime-config.empty.js', 'window.__TPMS_CONFIG__ = {};\n');
-result = runGate(['--runtime-config', runtimeEmpty], '');
+result = runGate(['--runtime-config', runtimeFile('runtime-config.empty.js', 'window.__TPMS_CONFIG__ = {};\n')], '');
 check('a runtime config with no key fails', result.code === 1 && /runtime key in/.test(result.out), result.out);
 
-const runtimeBroken = runtimeFile('runtime-config.broken.js', 'window.__TPMS_CONFIG__ = {;\n');
-result = runGate(['--runtime-config', runtimeBroken], GOOD_KEY);
+result = runGate(['--runtime-config', runtimeFile('runtime-config.broken.js', 'window.__TPMS_CONFIG__ = {;\n')], GOOD_KEY);
 check('an unparsable runtime config fails', result.code === 1 && /could not be evaluated/.test(result.out), result.out);
 
 fs.rmSync(TMP, { recursive: true, force: true });
