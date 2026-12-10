@@ -352,25 +352,28 @@ export class ReportService {
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...this.TEXT_MED);
-    doc.text(this.translation.t('reports.pdf.Report_Period_'), x + 4, y);
+    const rtl = this.translation.isArabic();
+    const right = pageW - x;
+    // In Arabic each label sits to the right of its value, and the block is mirrored.
+    doc.text(this.translation.t('reports.pdf.Report_Period_'), rtl ? right - 4 : x + 4, y, rtl ? { align: 'right' } : undefined);
     doc.setTextColor(...this.TEXT_DARK);
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'bold');
-    doc.text(`${this.fmtDate(p.range.startDate)} – ${this.fmtDate(p.range.endDate)}`, x + 30, y);
+    doc.text(`${this.fmtDate(p.range.startDate)} – ${this.fmtDate(p.range.endDate)}`, rtl ? right - 30 : x + 30, y, rtl ? { align: 'right' } : undefined);
 
     y += 7;
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'normal');
     doc.setTextColor(...this.TEXT_MED);
-    doc.text(this.translation.t('reports.pdf.Generated_'), x + 4, y);
+    doc.text(this.translation.t('reports.pdf.Generated_'), rtl ? right - 4 : x + 4, y, rtl ? { align: 'right' } : undefined);
     doc.setTextColor(...this.TEXT_DARK);
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'bold');
-    doc.text(this.fmtDate(new Date().toISOString().substring(0, 10)), x + 30, y);
+    doc.text(this.fmtDate(new Date().toISOString().substring(0, 10)), rtl ? right - 30 : x + 30, y, rtl ? { align: 'right' } : undefined);
 
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'normal');
     doc.setTextColor(...this.TEXT_MED);
-    doc.text(this.translation.t('reports.pdf.Report_Type_'), pageW / 2 + 5, y - 7);
+    doc.text(this.translation.t('reports.pdf.Report_Type_'), rtl ? pageW / 2 - 5 : pageW / 2 + 5, y - 7, rtl ? { align: 'right' } : undefined);
     doc.setTextColor(...this.BRAND_DARK);
     doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'bold');
-    doc.text(title, pageW / 2 + 28, y - 7);
+    doc.text(title, rtl ? pageW / 2 - 28 : pageW / 2 + 28, y - 7, rtl ? { align: 'right' } : undefined);
 
     return y + 10;
   }
@@ -508,9 +511,19 @@ export class ReportService {
         (columnStyles as any)[last] = { ...(columnStyles as any)[last], cellWidth: usable - others };
       }
     }
+    // Arabic reads right to left: the first column sits at the right edge. The
+    // table layer lays columns out left to right, so the columns (heads, rows
+    // and width styles together) are mirrored here, once, for every table.
+    const rtl = this.translation.isArabic();
+    const columnCount = displayHead[0]?.length ?? 0;
+    const mirror = <T,>(row: T[]): T[] => rtl ? [...row].reverse() : row;
+    const mirroredStyles: Record<number, object> = {};
+    for (const key of Object.keys(columnStyles).map(Number)) {
+      mirroredStyles[rtl ? columnCount - 1 - key : key] = (columnStyles as any)[key];
+    }
     this.pdfTable!(doc, {
-      head: displayHead,
-      body: displayBody,
+      head: displayHead.map(mirror),
+      body: displayBody.map(mirror),
       startY,
       margin: { left: 14, right: 14 },
       theme: v.theme ?? 'striped',
@@ -538,7 +551,7 @@ export class ReportService {
       },
       alternateRowStyles: v.disableAlternateRows ? { fillColor: this.WHITE } : { fillColor: this.TABLE_ALT_ROW },
       bodyStyles: {
-        halign: 'left',
+        halign: rtl ? 'right' : 'left',
         valign: 'middle'
       },
       // A header repeated on every page: a long table that breaks must not leave
@@ -547,7 +560,7 @@ export class ReportService {
       // Arabic wraps inside a word when a column is narrower than the word, which
       // stacks letters vertically. Widths measured from the content keep every
       // header word whole; English keeps its automatic layout.
-      columnStyles,
+      columnStyles: mirroredStyles,
       ...(avoidRowSplit ? { rowPageBreak: 'avoid' as const } : {}),
       // The page number on the footer is the DOCUMENT page, not the table's own
       // counter: a table that starts on page 2 was being stamped "page 1".
