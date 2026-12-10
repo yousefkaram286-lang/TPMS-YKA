@@ -30,6 +30,7 @@ import { QualityCalculationUtil, resolveQualitySnapshotBasis } from '../../core/
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
 import { SubmissionGuard } from '../../core/utils/production.util';
 import { forkJoin } from 'rxjs';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-quality',
@@ -59,7 +60,7 @@ import { forkJoin } from 'rxjs';
 
       <div class="quality-content">
         <!-- Entry Form Section -->
-        <div class="card entry-card">
+        <div class="card entry-card" *ngIf="rights.create || rights.edit">
           <div class="card-header">
             <h3>{{ translation.translate('quality.entry.title') }}</h3>
           </div>
@@ -311,10 +312,10 @@ import { forkJoin } from 'rxjs';
                       <button mat-icon-button class="action-btn" [title]="translation.translate('quality.action.view')" (click)="viewDetails(element)">
                         <mat-icon>visibility</mat-icon>
                       </button>
-                      <button mat-icon-button class="action-btn" [title]="translation.translate('quality.action.edit')" (click)="editRecord(element)">
+                      <button mat-icon-button class="action-btn" *ngIf="rights.edit" [title]="translation.translate('quality.action.edit')" (click)="editRecord(element)">
                         <mat-icon>edit</mat-icon>
                       </button>
-                      <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('quality.action.delete')" (click)="deleteRecord(element)">
+                      <button mat-icon-button class="action-btn delete-btn" *ngIf="rights.delete" [title]="translation.translate('quality.action.delete')" (click)="deleteRecord(element)">
                         <mat-icon>delete</mat-icon>
                       </button>
                     </div>
@@ -715,6 +716,8 @@ import { forkJoin } from 'rxjs';
 })
 export class QualityComponent implements OnInit, OnDestroy {
   readonly translation = inject(TranslationService);
+  private permissions = inject(PermissionService);
+  readonly rights = this.permissions.rights('quality');
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
   private qualityService = inject(QualityService);

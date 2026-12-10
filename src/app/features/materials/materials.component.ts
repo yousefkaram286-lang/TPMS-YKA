@@ -35,6 +35,7 @@ import { Shift } from '../../core/models/shift.model';
 import { Recipe } from '../../core/models/recipe.model';
 import { UnitCost } from '../../core/models/unit-cost.model';
 import { Material } from '../../core/models/material.model';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 /**
  * Corrected Materials business model:
@@ -80,7 +81,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
 
       <div class="materials-content">
         <!-- Entry Form Section -->
-        <div class="card entry-card">
+        <div class="card entry-card" *ngIf="rights.create || rights.edit">
           <div class="card-header">
             <h3>{{ translation.translate('materials.entry.title') }}</h3>
           </div>
@@ -267,10 +268,10 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                       <button mat-icon-button class="action-btn" [title]="translation.translate('materials.action.view')" (click)="viewDetails(element)">
                         <mat-icon>visibility</mat-icon>
                       </button>
-                      <button mat-icon-button class="action-btn" [title]="translation.translate('materials.action.edit')" (click)="editRecord(element)">
+                      <button mat-icon-button class="action-btn" *ngIf="rights.edit" [title]="translation.translate('materials.action.edit')" (click)="editRecord(element)">
                         <mat-icon>edit</mat-icon>
                       </button>
-                      <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('materials.action.delete')" (click)="deleteRecord(element)">
+                      <button mat-icon-button class="action-btn delete-btn" *ngIf="rights.delete" [title]="translation.translate('materials.action.delete')" (click)="deleteRecord(element)">
                         <mat-icon>delete</mat-icon>
                       </button>
                     </div>
@@ -671,6 +672,8 @@ export class MaterialsComponent implements OnInit {
   readonly presentation = MaterialPresentationUtil;
 
   readonly translation = inject(TranslationService);
+  private permissions = inject(PermissionService);
+  readonly rights = this.permissions.rights('materials');
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
   private materialsService = inject(MaterialsService);

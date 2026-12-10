@@ -31,6 +31,7 @@ import { ProductionUtil, SubmissionGuard } from '../../core/utils/production.uti
 import { TrolleyUtil, PRESSES_PER_TROLLEY, TROLLEY_STEP } from '../../core/utils/trolley.util';
 import { MasterDataUtil } from '../../core/utils/master-data.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-production',
@@ -57,7 +58,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
 
       <div class="production-content">
         <!-- Entry Form Section -->
-        <div class="card production-entry-card">
+        <div class="card production-entry-card" *ngIf="rights.create || rights.edit">
           <div class="card-header">
             <h3>{{ editingSessionId ? translation.translate('production.edit.title') : translation.translate('production.entry.title') }}</h3>
           </div>
@@ -369,8 +370,8 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
                   <td mat-cell *matCellDef="let element" class="actions-col">
                     <div class="table-actions">
                       <button mat-icon-button class="action-btn" [title]="translation.translate('production.table.action.view')" (click)="viewDetails(element)"><mat-icon>visibility</mat-icon></button>
-                      <button mat-icon-button class="action-btn" [title]="translation.translate('production.table.action.edit')" (click)="editSession(element)"><mat-icon>edit</mat-icon></button>
-                      <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('production.table.action.delete')" (click)="deleteProduction(element)"><mat-icon>delete</mat-icon></button>
+                      <button mat-icon-button class="action-btn" *ngIf="rights.edit" [title]="translation.translate('production.table.action.edit')" (click)="editSession(element)"><mat-icon>edit</mat-icon></button>
+                      <button mat-icon-button class="action-btn delete-btn" *ngIf="rights.delete" [title]="translation.translate('production.table.action.delete')" (click)="deleteProduction(element)"><mat-icon>delete</mat-icon></button>
                     </div>
                   </td>
                 </ng-container>
@@ -994,6 +995,8 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
 })
 export class ProductionComponent implements OnInit {
   readonly translation = inject(TranslationService);
+  private permissions = inject(PermissionService);
+  readonly rights = this.permissions.rights('production');
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
   private productionService = inject(ProductionService);

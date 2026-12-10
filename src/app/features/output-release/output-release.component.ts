@@ -29,6 +29,7 @@ import { Product } from '../../core/models/product.model';
 import { Line } from '../../core/models/line.model';
 import { SubmissionGuard } from '../../core/utils/production.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-output-release',
@@ -71,7 +72,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
         </div>
 
         <!-- ── Entry Form ──────────────────────────────────────── -->
-        <div class="card entry-card">
+        <div class="card entry-card" *ngIf="rights.create || rights.edit">
           <div class="card-header">
             <h3>{{ editingId ? translation.translate('outputRelease.entry.title.edit') : translation.translate('outputRelease.entry.title.create') }}</h3>
             <span class="source-badge" *ngIf="editingId">{{ translation.translate('outputRelease.entry.manualBadge') }}</span>
@@ -270,9 +271,8 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
                         <mat-icon>visibility</mat-icon>
                       </button>
                       <!-- Edit only allowed for MANUAL_ENTRY records -->
-                      <button mat-icon-button class="action-btn" [title]="translation.translate('outputRelease.action.edit')"
+                      <button mat-icon-button class="action-btn" *ngIf="rights.edit && r.dataSource === 'MANUAL_ENTRY'" [title]="translation.translate('outputRelease.action.edit')"
                         (click)="editRecord(r)"
-                        *ngIf="r.dataSource === 'MANUAL_ENTRY'"
                         [disabled]="!!editingId && editingId !== r.id">
                         <mat-icon>edit</mat-icon>
                       </button>
@@ -283,7 +283,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
                         [matTooltipShowDelay]="300">
                         lock
                       </mat-icon>
-                      <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('outputRelease.action.delete')" (click)="deleteRecord(r)">
+                      <button mat-icon-button class="action-btn delete-btn" *ngIf="rights.delete" [title]="translation.translate('outputRelease.action.delete')" (click)="deleteRecord(r)">
                         <mat-icon>delete</mat-icon>
                       </button>
                     </div>
@@ -683,6 +683,8 @@ export class OutputReleaseComponent implements OnInit {
   private productSvc  = inject(ProductService);
   private lineSvc     = inject(LineService);
   readonly translation = inject(TranslationService);
+  private permissions = inject(PermissionService);
+  readonly rights = this.permissions.rights('outputRelease');
 
   releaseForm!: FormGroup;
   saving       = false;

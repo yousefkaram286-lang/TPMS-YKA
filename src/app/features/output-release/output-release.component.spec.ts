@@ -26,6 +26,7 @@ import { EN } from '../../core/i18n/en';
 import { AR } from '../../core/i18n/ar';
 import { routes } from '../../app.routes';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 const MANUAL_RECORD: OutputRelease = {
   id: 'output_sub_t1',
@@ -82,6 +83,8 @@ describe('OutputReleaseComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, OutputReleaseComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: OutputReleaseService, useClass: FakeOutputReleaseService },
         { provide: ProductService, useClass: FakeProductService },
         { provide: LineService, useClass: FakeLineService },

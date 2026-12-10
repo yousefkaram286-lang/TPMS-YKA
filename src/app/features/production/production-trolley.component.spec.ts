@@ -41,6 +41,7 @@ import { TrolleyUtil, PRESSES_PER_TROLLEY, TROLLEY_STEP } from '../../core/utils
 import { ProductionUtil } from '../../core/utils/production.util';
 import { Production } from '../../core/models/production.model';
 import { ProductionSession } from '../../core/models/production-session.model';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 const LINE_1 = 'lin-001';
 const LINE_2 = 'lin-002';
@@ -110,6 +111,8 @@ describe('Trolley Input — Production Line 1 & Line 2', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ProductionComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: ProductionService, useClass: FakeProductionService },
         { provide: ProductionSessionService, useClass: FakeProductionSessionService },
         { provide: ProductService, useClass: FakeProductService },

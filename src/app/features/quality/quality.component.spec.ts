@@ -27,6 +27,7 @@ import { EN } from '../../core/i18n/en';
 import { AR } from '../../core/i18n/ar';
 import { routes } from '../../app.routes';
 import { toLocalCalendarString, getDefaultOperationalDate } from '../../core/utils/date.util';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 class FakeQualityService {
   getAll = () => of([]);
@@ -70,6 +71,8 @@ describe('QualityComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, QualityComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: QualityService, useClass: FakeQualityService },
         { provide: ProductService, useClass: FakeProductService },
         { provide: LineService, useClass: FakeLineService },

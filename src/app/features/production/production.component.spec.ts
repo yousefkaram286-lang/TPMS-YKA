@@ -27,6 +27,7 @@ import { AR } from '../../core/i18n/ar';
 import { routes } from '../../app.routes';
 import { toLocalCalendarString, getDefaultOperationalDate } from '../../core/utils/date.util';
 import { Production } from '../../core/models/production.model';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 const EMPTY: any[] = [];
 
@@ -70,6 +71,8 @@ describe('ProductionComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, ProductionComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: ProductionService, useClass: FakeProductionService },
         { provide: ProductionSessionService, useClass: FakeProductionSessionService },
         { provide: ProductService, useClass: FakeProductService },

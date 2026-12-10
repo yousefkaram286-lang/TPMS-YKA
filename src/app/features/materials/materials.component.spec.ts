@@ -31,6 +31,7 @@ import { AR } from '../../core/i18n/ar';
 import { routes } from '../../app.routes';
 import { toLocalCalendarString, getDefaultOperationalDate } from '../../core/utils/date.util';
 import { MaterialRecord } from '../../core/models/material-record.model';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 const EMPTY: any[] = [];
 
@@ -70,6 +71,8 @@ describe('MaterialsComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, MaterialsComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: MaterialsService, useClass: FakeMaterialsService },
         { provide: ProductService, useClass: FakeProductService },
         { provide: LineService, useClass: FakeLineService },
