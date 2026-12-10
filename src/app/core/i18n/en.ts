@@ -341,6 +341,7 @@ export const EN: TranslationCatalog = {
   'production.form.overtimeNo': 'No',
   'production.form.overtimeHours': 'Total Overtime Hours',
   'production.form.downtimeEvents': 'Downtime Events',
+  'production.form.downtimeReasonRequired': 'Write why the line stopped: a downtime duration without a reason is not saved.',
   'production.form.downtimeHint': '— multiple allowed for the selected line',
   'production.form.durationMin': 'Duration (min)',
   'production.form.reason': 'Reason',

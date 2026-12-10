@@ -338,6 +338,7 @@ export const AR: TranslationCatalog = {
   'production.form.overtimeNo': 'لا',
   'production.form.overtimeHours': 'إجمالي ساعات الوقت الإضافي',
   'production.form.downtimeEvents': 'أحداث التوقف',
+  'production.form.downtimeReasonRequired': 'اكتب سبب توقف الخط: لا يُحفظ زمن توقف بدون سبب.',
   'production.form.downtimeHint': '— يُسمح بأكثر من حدث للخط المحدد',
   'production.form.durationMin': 'المدة (دقيقة)',
   'production.form.reason': 'السبب',

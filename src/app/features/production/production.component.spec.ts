@@ -124,8 +124,36 @@ describe('ProductionComponent i18n', () => {
     comp.onOvertimeChange();
     comp.productionForm.get('overtimeHours')?.setValue(1);
     comp.addDowntimeEvent();
-    comp.downtimeEvents.at(0).patchValue({ durationMinutes: 30 });
+    comp.downtimeEvents.at(0).patchValue({ durationMinutes: 30, reason: 'Power cut' });
   }
+
+  it('refuses to save a downtime duration with no reason', async () => {
+    const sessions = TestBed.inject(ProductionSessionService);
+    const createSpy = spyOn(sessions, 'create').and.callThrough();
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+    populateForm(comp);
+    comp.downtimeEvents.at(0).patchValue({ reason: '   ' });
+
+    comp.saveProduction();
+
+    expect(comp.saveError).toBe(EN['production.form.downtimeReasonRequired']);
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('lets the same record through once the reason is written', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+    populateForm(comp);
+    comp.downtimeEvents.at(0).patchValue({ reason: '   ' });
+    comp.saveProduction();
+    expect(comp.saveError).toBe(EN['production.form.downtimeReasonRequired']);
+
+    comp.downtimeEvents.at(0).patchValue({ reason: 'Power cut' });
+    comp.saveProduction();
+
+    expect(comp.saveError).not.toBe(EN['production.form.downtimeReasonRequired']);
+  });
 
   function historyRecord(id: string, date: string, lineId: string, createdAt = '2026-09-23T12:00:00Z'): Production {
     return {

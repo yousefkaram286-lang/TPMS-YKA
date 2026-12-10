@@ -238,7 +238,10 @@ import { DataErrorComponent } from '../../shared/components/data-error/data-erro
                    <input type="number" formControlName="durationMinutes" class="form-control" min="0" [class.is-invalid]="ev.get('durationMinutes')?.value < 0">
                 </div>
                 <div class="col-dte-reason form-group mb-0">
-                   <input type="text" formControlName="reason" class="form-control" [placeholder]="translation.translate('production.form.reasonPlaceholder')">
+                   <input type="text" formControlName="reason" class="form-control"
+                          [class.is-invalid]="isDowntimeReasonMissing(ev)"
+                          [placeholder]="translation.translate('production.form.reasonPlaceholder')">
+                   <div class="invalid-feedback" *ngIf="isDowntimeReasonMissing(ev)">{{ translation.translate('production.form.downtimeReasonRequired') }}</div>
                 </div>
                 <div class="col-dte-notes form-group mb-0">
                    <input type="text" formControlName="notes" class="form-control" [placeholder]="translation.translate('production.form.notesPlaceholder')">
@@ -1215,6 +1218,14 @@ export class ProductionComponent implements OnInit {
     }
   }
 
+  /** A row with minutes but no reason is flagged once it has been touched. */
+  isDowntimeReasonMissing(ev: any): boolean {
+    const minutes = Number(ev?.get('durationMinutes')?.value) || 0;
+    const reasonCtrl = ev?.get('reason');
+    const reason = String(reasonCtrl?.value ?? '').trim();
+    return minutes > 0 && reason.length === 0 && !!reasonCtrl?.touched;
+  }
+
   isInvalid(controlName: string): boolean {
     const control = this.productionForm.get(controlName);
     return !!(control && control.invalid && (control.dirty || control.touched));
@@ -1359,6 +1370,20 @@ export class ProductionComponent implements OnInit {
 
     if (this.productionForm.invalid) {
       this.productionForm.markAllAsTouched();
+      this.submissionGuard.release();
+      return;
+    }
+
+    // A downtime duration without its reason is not a record of anything: the
+    // operator must say why the line stopped. An empty row is simply ignored.
+    const missingReason = this.downtimeEvents.controls.some(ev => {
+      const minutes = Number(ev.get('durationMinutes')?.value) || 0;
+      const reason = String(ev.get('reason')?.value ?? '').trim();
+      return minutes > 0 && reason.length === 0;
+    });
+    if (missingReason) {
+      this.saveError = this.translation.translate('production.form.downtimeReasonRequired');
+      this.downtimeEvents.controls.forEach(ev => ev.get('reason')?.markAsTouched());
       this.submissionGuard.release();
       return;
     }
