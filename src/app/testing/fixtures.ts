@@ -29,7 +29,9 @@ export function syntheticTables(scenario: string): Record<string, any[]> {
     production_sessions: [{ id: 'fixture-session', date, line_id: 'fixture-line-1', shift_id: 'fixture-shift', overtime: false, overtime_hours: 0, daily_line_time: [{ lineId: 'fixture-line-1', overtimeHours: 0, downtimeMinutes: 30, downtimeReason: 'Synthetic stop', notes: '' }], created_at: now }],
     material_records: [{ id: 'fixture-material-record', date, line_id: 'fixture-line-1', product_id: 'fixture-block', mix_count: 2, materials: materials.map((m, index) => item(m, [100, 1625, 1550, 0][index])), total_cost: configured && scenario !== 'zero' ? 13100 : 0, created_at: now }],
     profiles: [{ id: 'fixture-admin', username: 'fixture-admin', display_name: 'Synthetic Administrator', role: 'Admin', active: true, created_at: now }],
-    quality_tests: [], output_releases: [], machines: [], product_machine_configs: [],
+    quality_tests: scenario === 'empty' ? [] : [{ id: 'fixture-quality', date, product_id: 'fixture-block', product_name: 'Fixture Block', line_id: 'fixture-line-1', line_name: 'Fixture Line 1', test_date: date,
+      samples: [1, 2, 3].map(n => ({ sampleNumber: n, actualHeight: 200, actualWeight: 99, load: 4, compression: n === 3 ? 12 : 20, compressionResult: n === 3 ? 'FAIL' : 'PASS' })),
+      created_at: now }], output_releases: [], machines: [], product_machine_configs: [],
     line_products: products.map((p, index) => ({ id: 'fixture-mapping-' + index, line_id: 'fixture-line-1', product_id: p.id })),
     // A recipe and a price per material exist in every scenario except the empty
     // one, so the Settings delete guards for Recipes and Unit Costs have a row to
