@@ -34,6 +34,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
 import { PermissionService } from '../../core/permissions/permission.service';
 
 import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+import { safeCall } from '../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-production',
@@ -1584,7 +1585,9 @@ export class ProductionComponent implements OnInit {
     const sessionRecord = this.buildSessionRecord(sessionId, isoDate, formValue);
 
     // To respect PostgreSQL foreign keys, the session MUST exist before its child records.
-    this.productionSessionService.getById(sessionId).pipe(
+    // The head of the pipeline is where a client that refuses on the spot throws;
+    // inside the operators below a throw is already delivered as an error.
+    safeCall(() => this.productionSessionService.getById(sessionId)).pipe(
       switchMap(existingSession => {
         if (existingSession) {
           // Idempotency: Session already exists (e.g. from a partial previous save).
@@ -1643,7 +1646,7 @@ export class ProductionComponent implements OnInit {
     );
 
     // Ensure session update happens. Then safely forkJoin the items (using of([]) for empty arrays).
-    this.productionSessionService.update(sessionRecord).pipe(
+    safeCall(() => this.productionSessionService.update(sessionRecord)).pipe(
       switchMap(() => updates.length > 0 ? forkJoin(updates.map(r => this.productionService.update(r))) : of([])),
       switchMap(() => creates.length > 0 ? forkJoin(creates.map(r => this.productionService.create(r))) : of([])),
       switchMap(() => removed.length > 0 ? forkJoin(removed.map(r => this.productionService.delete(r.id))) : of([]))
@@ -1760,18 +1763,28 @@ export class ProductionComponent implements OnInit {
          if (record.sessionId) {
             // Delete the session and all associated items
             const sessionItems = this.history.filter(h => h.sessionId === record.sessionId);
-            const ops$ = sessionItems.map(item => this.productionService.delete(item.id));
-            ops$.push(this.productionSessionService.delete(record.sessionId));
-            
-            forkJoin(ops$).subscribe({
+            const sessionId = record.sessionId;
+
+            safeCall(() => {
+              const ops$ = sessionItems.map(item => this.productionService.delete(item.id));
+              ops$.push(this.productionSessionService.delete(sessionId));
+              return forkJoin(ops$);
+            }).subscribe({
                next: () => this.loadHistory(),
-               error: err => console.error('Error deleting session:', err)
+               // A refused delete must not look like a successful one.
+               error: err => {
+                 console.error('Error deleting session:', err);
+                 this.saveError = this.translation.translate('common.deleteFailed');
+               }
             });
          } else {
             // Legacy delete
-            this.productionService.delete(record.id).subscribe({
+            safeCall(() => this.productionService.delete(record.id)).subscribe({
                next: () => this.loadHistory(),
-               error: err => console.error('Error deleting record:', err)
+               error: err => {
+                 console.error('Error deleting record:', err);
+                 this.saveError = this.translation.translate('common.deleteFailed');
+               }
             });
          }
       }

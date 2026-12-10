@@ -127,6 +127,31 @@ describe('ProductionComponent i18n', () => {
     comp.downtimeEvents.at(0).patchValue({ durationMinutes: 30, reason: 'Power cut' });
   }
 
+  it('reports a save the client refuses on the spot instead of doing nothing', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance as any;
+    // The isolated fixture client throws while the call is being built, so the
+    // exception used to escape before any error handler existed.
+    const sessions = TestBed.inject(ProductionSessionService) as unknown as FakeProductionSessionService;
+    sessions.getById = () => { throw new Error('Fixture client is read-only.'); };
+
+    expect(() => comp.saveNewSession('sess_1', '2026-08-29', {}, [])).not.toThrow();
+    expect(comp.saveError).toBe(EN['production.error.saveFailed']);
+    expect(comp.saving).toBe(false);
+  });
+
+  it('reports a refused session delete and leaves the record alone', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance as any;
+    const service = TestBed.inject(ProductionService) as unknown as FakeProductionService;
+    service.delete = () => { throw new Error('Fixture client is read-only.'); };
+    comp.dialog.open = () => ({ afterClosed: () => of(true) });
+    comp.history = [{ id: 'p1', sessionId: 'sess_1' }];
+
+    expect(() => comp.deleteProduction({ id: 'p1', sessionId: 'sess_1' })).not.toThrow();
+    expect(comp.saveError).toBe(EN['common.deleteFailed']);
+  });
+
   it('tells the operator that the date is the operating day, in both languages', () => {
     // The owner's decision of 10 Dec 2026: the form keeps yesterday as the default
     // and the wording says what the date means, so nobody reads it as a bug.
