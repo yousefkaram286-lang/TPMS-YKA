@@ -47,10 +47,13 @@ export const ALL_PERMISSIONS: readonly Permission[] = SECTIONS.flatMap((section)
 const ADMIN_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS;
 
 /**
- * The User role mirrors what the database already allows it: SELECT on the
- * business tables (supabase/migrations/20260830_rbac.sql) and nothing else.
- * It deliberately has no create/edit/delete, no users section, no settings
- * section and no export. Anything wider is a factory decision, not a code one.
+ * The User role mirrors what the database allows it: SELECT on the business
+ * tables (supabase/migrations/20260830_rbac.sql), plus PDF export of the data it
+ * may read (the owner's decision of 10 Dec 2026). It still has no
+ * create/edit/delete, no users section and no settings section. Export is a
+ * read: it produces a document from rows the role can already open, so it needs
+ * no new database write policy. Anything wider is a factory decision, not a
+ * code one.
  */
 const USER_PERMISSIONS: readonly Permission[] = [
   'dashboard:view',
@@ -59,6 +62,7 @@ const USER_PERMISSIONS: readonly Permission[] = [
   'materials:view',
   'quality:view',
   'reports:view',
+  'reports:export',
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<UserRole, readonly Permission[]>> = {

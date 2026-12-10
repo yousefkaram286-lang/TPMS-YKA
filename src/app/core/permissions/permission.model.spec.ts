@@ -20,9 +20,11 @@ describe('permission matrix', () => {
   });
 
   it('keeps the User role read-only on business data', () => {
+    // Read is view plus the one export the owner allowed: a PDF is made from rows
+    // the role can already open, and it never becomes a write.
     const user = ROLE_PERMISSIONS.User;
     for (const permission of user) {
-      expect(permission.endsWith(':view')).toBe(true);
+      expect(permission.endsWith(':view') || permission === 'reports:export').toBe(true);
     }
   });
 
@@ -34,10 +36,16 @@ describe('permission matrix', () => {
     expect(user).not.toContain('settings:edit');
   });
 
-  it('gives the User role no write or export permission at all', () => {
-    for (const action of ['create', 'edit', 'delete', 'export'] as const) {
+  it('gives the User role no write permission at all', () => {
+    for (const action of ['create', 'edit', 'delete'] as const) {
       expect(ROLE_PERMISSIONS.User.some((p) => p.endsWith(`:${action}`))).toBe(false);
     }
+  });
+
+  it('lets the User role export reports, and nothing else', () => {
+    // The owner's decision of 10 Dec 2026: PDF export of data the role may read.
+    const exports = ROLE_PERMISSIONS.User.filter((p) => p.endsWith(':export'));
+    expect(exports).toEqual(['reports:export']);
   });
 
   it('returns no permissions for a signed-out user', () => {

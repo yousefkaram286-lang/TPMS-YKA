@@ -67,6 +67,18 @@ describe('ReportsComponent export wiring', () => {
     return fixture;
   }
 
+  it('will not export a report whose source screen the role cannot open', () => {
+    mayExport = true;
+    const comp = render().componentInstance;
+    (comp as any).permissions = { can: (p: string) => p === 'reports:export', canView: () => false, canAny: () => true, rights: () => ({}) };
+
+    comp.setKind('quality');
+
+    expect(comp.canExportCurrent()).toBeFalse();
+    comp.openExport();
+    expect(dialog.open).not.toHaveBeenCalled();
+  });
+
   it('keeps the picked calendar day as the ISO day string the reports read', () => {
     const fixture = render();
     const comp = fixture.componentInstance;

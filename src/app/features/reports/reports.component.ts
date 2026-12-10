@@ -27,6 +27,7 @@ import { ReportDialogComponent } from '../dashboard/dashboard.component';
 import { DashboardData } from '../../core/services/dashboard.service';
 import { ReportService, ReportType } from '../../core/services/report.service';
 import { PermissionService } from '../../core/permissions/permission.service';
+import { Permission } from '../../core/permissions/permission.model';
 import { Line } from '../../core/models/line.model';
 import { Product } from '../../core/models/product.model';
 import { LineService } from '../../core/services/line.service';
@@ -44,7 +45,7 @@ import { ProductService } from '../../core/services/product.service';
           <p>{{ translation.translate('reports.subtitle') }}</p>
         </div>
         <div class="section-actions">
-          <button type="button" class="btn-primary" *ngIf="canExport()" (click)="openExport()" [disabled]="loading() || preparingExport()">
+          <button type="button" class="btn-primary" *ngIf="canExportCurrent()" (click)="openExport()" [disabled]="loading() || preparingExport()">
             <mat-icon>download</mat-icon>
             {{ translation.translate(preparingExport() ? 'reports.preparingExport' : 'reports.export') }}
           </button>
@@ -218,6 +219,33 @@ export class ReportsComponent implements OnInit {
   /** Export needs the export right, not just the view right. */
   readonly canExport = computed(() => this.permissions.can('reports:export'));
 
+  /**
+   * Export is allowed only for a report whose source screen the role may open:
+   * a PDF must never become a way to read data the role cannot see.
+   */
+  readonly canExportCurrent = computed(() =>
+    this.canExport() && this.permissions.can(this.sourcePermissionFor(this.kind()))
+  );
+
+  private sourcePermissionFor(kind: ReportKind): Permission {
+    switch (kind) {
+      case 'production':
+      case 'downtime':
+      case 'lines':
+      case 'efficiency':
+        return 'production:view';
+      case 'materials':
+      case 'costs':
+        return 'materials:view';
+      case 'quality':
+        return 'quality:view';
+      case 'output':
+        return 'outputRelease:view';
+      default:
+        return 'reports:view';
+    }
+  }
+
   /** How each report kind maps onto the existing PDF report set. */
   private static readonly PDF_TYPE: Record<ReportKind, ReportType> = {
     production: 'production',
@@ -296,7 +324,7 @@ export class ReportsComponent implements OnInit {
    * screen so the PDF matches the preview.
    */
   openExport(): void {
-    if (!this.canExport() || this.loading() || this.preparingExport()) return;
+    if (!this.canExportCurrent() || this.loading() || this.preparingExport()) return;
     this.preparingExport.set(true);
     this.dashboardService.loadAll().subscribe({
       next: (data: DashboardData) => {
