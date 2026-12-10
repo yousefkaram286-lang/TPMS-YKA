@@ -379,7 +379,7 @@ export const EN: TranslationCatalog = {
   'materials.form.line.required': 'Line is required.',
   'materials.form.line.placeholder': 'Select Line',
   'materials.form.product.reference': 'Product (optional — reference only)',
-  'materials.form.product.none': 'None — enter actual values directly',
+  'materials.form.product.none': 'None (manual entry)',
   'materials.form.product.required': 'Product is required.',
   'materials.form.mixCount': 'Mix Count * (mixes)',
   'materials.form.mixCount.required': 'Mix Count is required and must be > 0.',

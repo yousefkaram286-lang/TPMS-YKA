@@ -376,7 +376,7 @@ export const AR: TranslationCatalog = {
   'materials.form.line.required': 'الخط مطلوب.',
   'materials.form.line.placeholder': 'اختر الخط',
   'materials.form.product.reference': 'المنتج (اختياري — مرجع فقط)',
-  'materials.form.product.none': 'لا شيء — أدخل القيم الفعلية مباشرة',
+  'materials.form.product.none': 'بدون (إدخال يدوي)',
   'materials.form.product.required': 'المنتج مطلوب.',
   'materials.form.mixCount': 'عدد الخلطات * (مزجات)',
   'materials.form.mixCount.required': 'عدد الخلطات مطلوب ويجب أن يكون أكبر من صفر.',
