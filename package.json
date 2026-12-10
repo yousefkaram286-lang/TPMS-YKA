@@ -11,6 +11,8 @@
     "test:safe": "ng test --watch=false --karma-config karma.safe.conf.cjs",
     "serve:dist": "node security/serve-dist.cjs dist/tpms-web/browser production 4400",
     "verify:csp": "node security/check-csp-consistency.cjs",
+    "verify:rls": "node security/check-rls-matrix.cjs",
+    "verify:rls:selftest": "node security/check-rls-matrix.cjs --selftest",
     "verify:egress": "node security/verify-egress.cjs",
     "start:isolated:netns": "bash security/run-isolated-netns.sh -- npm run start:isolated",
     "test:safe:netns": "bash security/run-isolated-netns.sh -- npm run test:safe",
