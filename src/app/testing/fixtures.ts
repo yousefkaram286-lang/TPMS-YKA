@@ -31,8 +31,11 @@ export function syntheticTables(scenario: string): Record<string, any[]> {
     profiles: [{ id: 'fixture-admin', username: 'fixture-admin', display_name: 'Synthetic Administrator', role: 'Admin', active: true, created_at: now }],
     quality_tests: [], output_releases: [], machines: [], product_machine_configs: [],
     line_products: products.map((p, index) => ({ id: 'fixture-mapping-' + index, line_id: 'fixture-line-1', product_id: p.id })),
-    recipes: configured ? [{ id: 'fixture-recipe', product_id: 'fixture-block', items: materials.map((m, index) => ({ materialId: m.id, quantity: [100, 1625, 1550, 0][index] })), demo: false }] : [],
-    unit_costs: configured ? materials.map(m => ({ id: 'fixture-price-' + m.id, material_id: m.id, unit: m.unit, unit_cost: scenario === 'zero' ? 0 : 2, demo: false })) : []
+    // A recipe and a price per material exist in every scenario except the empty
+    // one, so the Settings delete guards for Recipes and Unit Costs have a row to
+    // act on when the build is driven by hand.
+    recipes: scenario === 'empty' ? [] : [{ id: 'fixture-recipe', product_id: 'fixture-block', items: materials.map((m, index) => ({ materialId: m.id, quantity: [100, 1625, 1550, 0][index] })), demo: false }],
+    unit_costs: scenario === 'empty' ? [] : materials.map(m => ({ id: 'fixture-price-' + m.id, material_id: m.id, unit: m.unit, unit_cost: scenario === 'zero' ? 0 : 2, demo: false }))
   };
   if (scenario === 'empty') for (const key of ['productions', 'production_sessions', 'material_records']) tables[key] = [];
   return tables;
