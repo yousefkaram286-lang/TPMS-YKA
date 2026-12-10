@@ -165,6 +165,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       display: flex;
       gap: var(--space-4);
       align-items: center;
+      flex-wrap: wrap;
     }
     
     .search-bar {

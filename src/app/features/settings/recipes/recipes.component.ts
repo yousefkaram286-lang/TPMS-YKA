@@ -137,7 +137,8 @@ import { TranslationService } from '../../../core/services/translation.service';
     .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4); background: var(--surface); padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); }
     .section-title h2 { margin: 0 0 var(--space-1) 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); color: var(--text-primary); }
     .section-title p { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
-    .section-actions { display: flex; gap: var(--space-4); align-items: center; }
+    .section-actions { display: flex; gap: var(--space-4); align-items: center;
+      flex-wrap: wrap; }
     .search-bar { position: relative; display: flex; align-items: center; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0 var(--space-3); height: 40px; width: 260px; transition: border-color 0.2s; }
     .search-bar:focus-within { border-color: var(--accent); }
     .search-icon { color: var(--text-tertiary); font-size: 20px; width: 20px; height: 20px; }
