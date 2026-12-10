@@ -6,7 +6,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ProductService } from '../../../core/services/product.service';
+import { forkJoin } from 'rxjs';
 import { RecipeService } from '../../../core/services/recipe.service';
+import { ProductionService } from '../../../core/services/production.service';
+import { QualityService } from '../../../core/services/quality.service';
+import { OutputReleaseService } from '../../../core/services/output-release.service';
 import { Product } from '../../../core/models/product.model';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -346,6 +350,9 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 export class ProductsComponent implements OnInit {
   private productService = inject(ProductService);
   private recipeService = inject(RecipeService);
+  private productionService = inject(ProductionService);
+  private qualityService = inject(QualityService);
+  private releaseService = inject(OutputReleaseService);
   private dialog = inject(MatDialog);
   readonly translation = inject(TranslationService);
 
@@ -411,10 +418,20 @@ export class ProductsComponent implements OnInit {
   }
 
   deleteProduct(product: Product): void {
-    // First check relationships
-    this.recipeService.getAll().subscribe(recipes => {
-      const isReferenced = recipes.some(r => r.productId === product.id);
-      
+    // Check every place a product can be referenced before destroying it:
+    // a recipe (the standard), a production record, a quality test or a release.
+    // Any of them pointing at a deleted product is broken history.
+    forkJoin({
+      recipes: this.recipeService.getAll(),
+      productions: this.productionService.getAll(),
+      quality: this.qualityService.getAll(),
+      releases: this.releaseService.getAll(),
+    }).subscribe(({ recipes, productions, quality, releases }) => {
+      const isReferenced = recipes.some(r => r.productId === product.id)
+        || productions.some(p => (p as any).productId === product.id)
+        || quality.some(t => (t as any).productId === product.id)
+        || releases.some(r => (r as any).productId === product.id);
+
       if (isReferenced) {
         this.dialog.open(ConfirmDialogComponent, {
           data: {
