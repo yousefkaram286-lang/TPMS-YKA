@@ -11,7 +11,7 @@
 // is missing.
 // ============================================================
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { MaterialsComponent } from './materials.component';
@@ -37,7 +37,9 @@ const EMPTY: any[] = [];
 
 class FakeMaterialsService {
   records: MaterialRecord[] = [];
-  getAll = () => of(this.records);
+  /** Flip to make the next read fail the way a dropped connection does. */
+  fail = false;
+  getAll = () => this.fail ? throwError(() => new Error('network down')) : of(this.records);
   createIdempotent = () => of({});
   update = () => of({});
   delete = () => of({});
@@ -126,6 +128,25 @@ describe('MaterialsComponent i18n', () => {
       .map((cell: Element) => cell.textContent?.trim());
     return { records: fixture.componentInstance.filteredHistory, renderedLines };
   }
+
+  it('says the history read failed instead of showing an empty table, then recovers on retry', async () => {
+    const service = TestBed.inject(MaterialsService) as unknown as FakeMaterialsService;
+    service.fail = true;
+    const fixture = await createComponent();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('app-data-error')).not.toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+    expect(el.querySelector('.history-table')).toBeNull();
+
+    service.fail = false;
+    service.records = [historyRecord('r1', '2026-09-28', 'l1')];
+    fixture.componentInstance.retryHistory();
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-data-error')).toBeNull();
+    expect(el.querySelector('.history-table')).not.toBeNull();
+  });
 
   it('renders same-date Materials History in numeric line order regardless of entry order', async () => {
     const date = '2026-09-28';

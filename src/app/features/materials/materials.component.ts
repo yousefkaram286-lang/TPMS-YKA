@@ -15,6 +15,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { MaterialsDetailsDialogComponent } from './materials-details-dialog.component';
 import { MaterialsEditDialogComponent } from './materials-edit-dialog.component';
+import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
 
 import { MaterialsService } from '../../core/services/materials.service';
 import { TranslationService } from '../../core/services/translation.service';
@@ -58,6 +59,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
 @Component({
     selector: 'app-materials',
     imports: [
+        DataErrorComponent,
         CommonModule,
         ReactiveFormsModule,
         FormsModule,
@@ -214,15 +216,20 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
           <div class="card-body p-0">
             <div *ngIf="loadingHistory" class="loading-state">{{ translation.translate('materials.history.loading') }}</div>
 
+            <app-data-error
+              *ngIf="!loadingHistory && historyFailed"
+              (retry)="retryHistory()"
+            ></app-data-error>
+
             <app-empty-state
-              *ngIf="!loadingHistory && !filteredHistory.length"
+              *ngIf="!loadingHistory && !historyFailed && !filteredHistory.length"
               icon="inventory_2"
               [title]="translation.translate('materials.history.empty.title')"
               [description]="translation.translate('materials.history.empty.description')"
               variant="neutral"
             ></app-empty-state>
 
-            <div class="table-responsive" *ngIf="!loadingHistory && filteredHistory.length > 0">
+            <div class="table-responsive" *ngIf="!loadingHistory && !historyFailed && filteredHistory.length > 0">
               <table mat-table [dataSource]="filteredHistory" class="tpms-table history-table">
                 <ng-container matColumnDef="date">
                   <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.table.date') }} </th>
@@ -715,6 +722,8 @@ export class MaterialsComponent implements OnInit {
   history: MaterialRecord[] = [];
   filteredHistory: MaterialRecord[] = [];
   loadingHistory = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  historyFailed = false;
   searchTerm = '';
   historyColumns: string[] = ['date', 'line', 'shift', 'product', 'mixCount', 'totalCost', 'operator', 'actions'];
 
@@ -835,14 +844,25 @@ export class MaterialsComponent implements OnInit {
 
           return (b.createdAt || '').localeCompare(a.createdAt || '') || a.id.localeCompare(b.id);
         });
+        this.historyFailed = false;
         this.applyFilter();
         this.loadingHistory = false;
       },
       error: (err) => {
         console.error('Failed to load history', err);
+        this.historyFailed = true;
+        this.history = [];
+        this.filteredHistory = [];
         this.loadingHistory = false;
       }
     });
+  }
+
+  /** Re-runs the history read after a failure; the list is never left claiming to be empty. */
+  retryHistory(): void {
+    this.historyFailed = false;
+    this.loadingHistory = true;
+    this.loadHistory();
   }
 
   getProductName(id: string | undefined): string { return (id && this.productsMap.get(id)?.name) || '—'; }
