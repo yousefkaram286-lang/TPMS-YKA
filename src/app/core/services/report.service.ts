@@ -1,6 +1,7 @@
 import { MaterialPresentationUtil } from '../utils/material-presentation.util';
 import { TranslationService } from './translation.service';
 import { PDF_LABEL_KEYS } from '../i18n/pdf-labels';
+import { formatPdfDate, formatPdfDuration, localizePdfText } from '../utils/pdf-locale.util';
 import { Injectable, inject } from '@angular/core';
 import type { jsPDF } from 'jspdf';
 
@@ -280,6 +281,7 @@ export class ReportService {
     // autoTable cells; Amiri supplies both those forms and full Basic Latin,
     // so English + numbers render unchanged and Arabic renders correctly.
     this.registerPdfFonts(doc, fonts);
+    this.localizeDocText(doc);
 
     switch (p.type) {
       case 'production': this.buildPdfProduction(doc, p); break;
@@ -301,6 +303,20 @@ export class ReportService {
     this.footerPages.clear();
 
     return doc;
+  }
+
+  /**
+   * Every string the report prints goes through the language's spelling of
+   * dates, numbers and units. The table layer draws its cells with doc.text, so
+   * this covers table cells too. Presentation only; the data is not touched.
+   */
+  private localizeDocText(doc: jsPDF): void {
+    const lang = this.translation.isArabic() ? 'ar' : 'en';
+    const original = doc.text.bind(doc) as (...args: any[]) => jsPDF;
+    (doc as any).text = (text: string | string[], ...rest: unknown[]) => {
+      const localized = Array.isArray(text) ? text.map(t => localizePdfText(t, lang)) : localizePdfText(text, lang);
+      return original(localized, ...rest);
+    };
   }
 
   /** Registers the embedded Amiri font family (regular + bold) on a jsPDF doc. */
@@ -435,12 +451,16 @@ export class ReportService {
     const v = visuals;
     // Arabic widths and the header size that makes those widths fit, decided once
     // per table so the header style and the column styles agree.
+    const displayHead = head.map(row => row.map(label => this.translation.t(PDF_LABEL_KEYS[label] ?? label)));
+    const lang = this.translation.isArabic() ? 'ar' : 'en';
+    // Dates, numbers and units are respelled for the report language before the
+    // columns are measured, so the widths match what is actually printed.
+    const displayBody = this.pdfDisplayRows(displayHead, body).map(row => row.map(cell => localizePdfText(cell, lang)));
     const arabic = this.translation.isArabic()
-      ? this.arabicColumnWidths(doc, head.map(row => row.map(l => this.translation.t(PDF_LABEL_KEYS[l] ?? l))), body)
+      ? this.arabicColumnWidths(doc, displayHead, displayBody)
       : undefined;
     this.arabicWidths = arabic?.columnStyles ?? {};
     this.arabicHeaderFontSize = arabic?.headerFontSize ?? 6.2;
-    const displayHead = head.map(row => row.map(label => this.translation.t(PDF_LABEL_KEYS[label] ?? label)));
     // Explicit per-column widths are normalised to the printable width here: the
     // table layer hands any leftover width back to the columns and then reports
     // that exactly that leftover could not fit the page, so the sum has to land
@@ -449,7 +469,6 @@ export class ReportService {
       ...(this.translation.isArabic() ? this.arabicWidths : this.buildColumnStyles(head[0]?.length ?? 0)),
       ...(columnStylesOverride ?? {})
     };
-    const displayBody = this.pdfDisplayRows(displayHead, body);
     const widthKeys = Object.keys(columnStyles).map(Number);
     const hasExplicitWidths = widthKeys.length > 0
       && widthKeys.every(key => (columnStyles as any)[key]?.cellWidth != null);
@@ -466,7 +485,7 @@ export class ReportService {
       // Words, and dates, are never broken: "2026-08-29" and "Height" stay whole.
       // The table layer also breaks at a hyphen, so a date counts as one word
       // here; a long free-text cell is capped so one note cannot own the page.
-      const tokens = (text: unknown): string[] => String(text ?? '').split(/\s+/).filter(Boolean);
+      const tokens = (text: unknown): string[] => String(text ?? '').split(/[ \t\n]+/).filter(Boolean);
       const FLOOR_CAP = 40;
       const measure = (text: string, size: number): number =>
         doc.getStringUnitWidth(text) * size / doc.internal.scaleFactor;
@@ -649,7 +668,7 @@ export class ReportService {
      * which is what stacked "المنتج" letter by letter and cut "2026-08-29" in two.
      */
     const widestToken = (text: string, fontSize: number): number =>
-      String(text ?? '').split(/\s+/).reduce((widest, token) => Math.max(widest, measure(token, fontSize)), 0);
+      String(text ?? '').split(/[ \t\n]+/).reduce((widest, token) => Math.max(widest, measure(token, fontSize)), 0);
 
     // Left + right margin. The table is drawn with tableWidth 'wrap' (see
     // drawTable), so these widths are the table's width and nothing is stretched
@@ -822,8 +841,8 @@ export class ReportService {
       { label: this.translation.t('reports.pdf.Total_Presses'), value: this.fmtNum(stats.totalPresses), color: this.BRAND_GOLD },
       { label: this.translation.t('reports.pdf.Total_Products'), value: String(this.countUnique(p.productions, 'productId')), color: [63, 125, 90] },
       { label: this.translation.t('reports.pdf.Total_Lines'), value: String(this.countUnique(p.productions, 'lineId')), color: [70, 130, 180] },
-      { label: this.translation.t('reports.pdf.Total_Overtime'), value: `${stats.totalOvertime}h`, color: [180, 130, 50] },
-      { label: this.translation.t('reports.pdf.Total_Downtime'), value: `${stats.totalDowntime}m`, color: [160, 82, 45] }
+      { label: this.translation.t('reports.pdf.Total_Overtime'), value: this.duration(stats.totalOvertime, 'h'), color: [180, 130, 50] },
+      { label: this.translation.t('reports.pdf.Total_Downtime'), value: this.duration(stats.totalDowntime, 'min'), color: [160, 82, 45] }
     ], y);
 
     if (p.productions.length === 0) {
@@ -840,8 +859,8 @@ export class ReportService {
       y = this.drawTable(doc, [[this.translation.t('reports.pdf.Metric'), this.translation.t('reports.pdf.Value')]], [
         [this.translation.t('reports.pdf.Total_Presses'), this.fmtNum(stats.totalPresses)],
         [this.translation.t('reports.pdf.Total_Produced'), this.fmtNum(stats.totalProduced)],
-        [this.translation.t('reports.pdf.Total_Overtime'), `${stats.totalOvertime} hrs`],
-        [this.translation.t('reports.pdf.Total_Downtime'), `${stats.totalDowntime} min`]
+        [this.translation.t('reports.pdf.Total_Overtime'), this.duration(stats.totalOvertime, 'h')],
+        [this.translation.t('reports.pdf.Total_Downtime'), this.duration(stats.totalDowntime, 'min')]
       ], y);
     }
   }
@@ -1175,7 +1194,7 @@ export class ReportService {
       { label: this.translation.t('reports.pdf.Samples_Recorded'), value: String(stats.recorded), color: [63, 125, 90] },
       { label: this.translation.t('reports.pdf.Sample_Pass_Rate'), value: `${stats.passRate}%`, color: [70, 130, 180] },
       { label: this.translation.t('reports.pdf.Total_Cost'), value: this.fmtCurrency(stats.totalCost), color: [180, 130, 50] },
-      { label: this.translation.t('reports.pdf.Total_Overtime'), value: `${stats.totalOvertime}h`, color: [160, 82, 45] }
+      { label: this.translation.t('reports.pdf.Total_Overtime'), value: this.duration(stats.totalOvertime, 'h'), color: [160, 82, 45] }
     ], y);
 
     // ── Section 1: Executive Summary ─────────────────────────────────────────
@@ -1221,8 +1240,8 @@ export class ReportService {
         [this.translation.t('reports.pdf.Total_Presses'), this.fmtNum(stats.totalPresses)],
         [this.translation.t('reports.pdf.Total_Produced'), this.fmtNum(stats.totalProduced)],
         [this.translation.t('reports.pdf.Total_Released_Output'), this.fmtNum(stats.totalReleased)],
-        [this.translation.t('reports.pdf.Total_Overtime'), `${stats.totalOvertime} hrs`],
-        [this.translation.t('reports.pdf.Total_Downtime'), `${stats.totalDowntime} min`]
+        [this.translation.t('reports.pdf.Total_Overtime'), this.duration(stats.totalOvertime, 'h')],
+        [this.translation.t('reports.pdf.Total_Downtime'), this.duration(stats.totalDowntime, 'min')]
       ], y);
     }
 
@@ -2129,11 +2148,14 @@ export class ReportService {
 
   private fmtDate(dateStr: string): string {
     if (!dateStr) return '';
-    const d = new Date(dateStr + 'T00:00:00');
-    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    return formatPdfDate(dateStr, this.translation.isArabic() ? 'ar' : 'en');
   }
 
   /** Null means "not entered": print a dash, never a zero the operator did not type. */
+  private duration(value: number, unit: 'min' | 'h'): string {
+    return formatPdfDuration(value, unit, this.translation.isArabic() ? 'ar' : 'en');
+  }
+
   private fmtNum(n: number | null): string {
     if (n === null || n === undefined || Number.isNaN(n)) return '—';
     return n.toLocaleString('en-US');

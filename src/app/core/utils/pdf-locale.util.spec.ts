@@ -1,0 +1,71 @@
+import { formatPdfDate, formatPdfDuration, localizePdfText } from './pdf-locale.util';
+
+const NBSP = '\u00A0';
+
+describe('pdf-locale.util', () => {
+  it('spells dates day-first in each report language', () => {
+    expect(formatPdfDate('2026-12-10', 'en')).toBe(`10${NBSP}Dec${NBSP}2026`);
+    expect(formatPdfDate('2026-09-03', 'en')).toBe(`3${NBSP}Sep${NBSP}2026`);
+    expect(formatPdfDate('2026-12-10', 'ar')).toBe(`١٠${NBSP}ديسمبر${NBSP}٢٠٢٦`);
+  });
+
+  it('leaves a value that is not an ISO date alone', () => {
+    expect(formatPdfDate('', 'ar')).toBe('');
+    expect(formatPdfDate('not a date', 'en')).toBe('not a date');
+    expect(formatPdfDate('2026-13-01', 'en')).toBe('2026-13-01');
+  });
+
+  it('spells durations with the language unit', () => {
+    expect(formatPdfDuration(30, 'min', 'en')).toBe(`30${NBSP}min`);
+    expect(formatPdfDuration(2, 'h', 'en')).toBe(`2${NBSP}h`);
+    expect(formatPdfDuration(30, 'min', 'ar')).toBe(`٣٠${NBSP}دقيقة`);
+    expect(formatPdfDuration(2.5, 'h', 'ar')).toBe(`٢٫٥${NBSP}ساعة`);
+    expect(formatPdfDuration(0, 'min', 'ar')).toBe(`٠${NBSP}دقيقة`);
+  });
+
+  it('converts whole-number strings, percentages and units in Arabic', () => {
+    expect(localizePdfText('1,050', 'ar')).toBe('١٬٠٥٠');
+    expect(localizePdfText('66.7%', 'ar')).toBe('٦٦٫٧٪');
+    expect(localizePdfText('3,250 kg', 'ar')).toBe(`٣٬٢٥٠${NBSP}كجم`);
+    expect(localizePdfText('2.00 m³', 'ar')).toBe(`٢٫٠٠${NBSP}م³`);
+    expect(localizePdfText('kg', 'ar')).toBe('كجم');
+    expect(localizePdfText('L', 'ar')).toBe('لتر');
+    expect(localizePdfText('2026-12-09', 'ar')).toBe('٠٩/١٢/٢٠٢٦');
+  });
+
+  it('converts the digits inside a translated Arabic phrase', () => {
+    expect(localizePdfText('صفحة 12', 'ar')).toBe('صفحة ١٢');
+    expect(localizePdfText('العينة 3', 'ar')).toBe('العينة ٣');
+  });
+
+  it('keeps names, codes and references with their own digits', () => {
+    expect(localizePdfText('Fixture Line 1', 'ar')).toBe('Fixture Line 1');
+    expect(localizePdfText('RPT-HS6FRP', 'ar')).toBe('RPT-HS6FRP');
+    expect(localizePdfText('المرجع: RPT-I0CPG6', 'ar')).toBe('المرجع: RPT-I0CPG6');
+    expect(localizePdfText('Block 20', 'ar')).toBe('Block 20');
+  });
+
+  it('never turns a dash for "not entered" into a number', () => {
+    expect(localizePdfText('—', 'ar')).toBe('—');
+    expect(localizePdfText('—', 'en')).toBe('—');
+  });
+
+  it('keeps zero as zero', () => {
+    expect(localizePdfText('0', 'ar')).toBe('٠');
+    expect(localizePdfText('0', 'en')).toBe('0');
+  });
+
+  it('is idempotent', () => {
+    const once = localizePdfText('1,050', 'ar');
+    expect(localizePdfText(once, 'ar')).toBe(once);
+    const date = localizePdfText('2026-12-09', 'en');
+    expect(localizePdfText(date, 'en')).toBe(date);
+  });
+
+  it('English keeps Latin digits, respells only dates and unit names', () => {
+    expect(localizePdfText('1,050', 'en')).toBe('1,050');
+    expect(localizePdfText('2026-12-09', 'en')).toBe('9 Dec 2026');
+    expect(localizePdfText('2 hrs', 'en')).toBe(`2${NBSP}h`);
+    expect(localizePdfText('3,250 kg', 'en')).toBe('3,250 kg');
+  });
+});

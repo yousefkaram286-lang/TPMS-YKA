@@ -4,7 +4,7 @@ export function syntheticTables(scenario: string): Record<string, any[]> {
   const day = getDefaultOperationalDate();
   const date = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
   const now = date + 'T12:00:00Z';
-  const configured = scenario === 'configured' || scenario === 'zero';
+  const configured = scenario === 'configured' || scenario === 'zero' || scenario === 'volume';
   const products = [
     { id: 'fixture-block', name: 'Fixture Block', name_ar: 'بلوك تجريبي', type: 'BLOCK', pieces_per_press: 10.5, product_area: 400, standard_strength: 45, standard_height: 10, standard_weight: 12, active: true, created_at: now },
     { id: 'fixture-solid', name: 'Fixture Solid', name_ar: 'مصمت تجريبي', type: 'SOLID', pieces_per_press: 64, product_area: 300, standard_strength: 180, standard_height: 12, standard_weight: 3.7, active: true, created_at: now }
@@ -39,6 +39,31 @@ export function syntheticTables(scenario: string): Record<string, any[]> {
     recipes: scenario === 'empty' ? [] : [{ id: 'fixture-recipe', product_id: 'fixture-block', items: materials.map((m, index) => ({ materialId: m.id, quantity: [100, 1625, 1550, 0][index] })), demo: false }],
     unit_costs: scenario === 'empty' ? [] : materials.map(m => ({ id: 'fixture-price-' + m.id, material_id: m.id, unit: m.unit, unit_cost: scenario === 'zero' ? 0 : 2, demo: false }))
   };
+  if (scenario === 'volume') {
+    // Fourteen operating days, two lines, two products per line per day: enough
+    // rows for every report to run onto a second page. Deterministic, no randomness.
+    const lines = ['fixture-line-1', 'fixture-line-2'];
+    const prods = [{ id: 'fixture-block', per: 10.5 }, { id: 'fixture-solid', per: 64 }];
+    const sessions: any[] = []; const productions: any[] = []; const records: any[] = []; const quality: any[] = []; const releases: any[] = [];
+    const iso = (offset: number) => { const d = new Date(day.getTime()); d.setDate(d.getDate() - offset); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+    for (let offset = 0; offset < 14; offset++) {
+      const d = iso(offset);
+      lines.forEach((lineId, li) => {
+        const sessionId = `vol-session-${offset}-${li}`;
+        sessions.push({ id: sessionId, date: d, line_id: lineId, shift_id: 'fixture-shift', overtime: offset % 3 === 0, overtime_hours: offset % 3 === 0 ? 1.5 : 0,
+          daily_line_time: [{ lineId, overtimeHours: offset % 3 === 0 ? 1.5 : 0, downtimeMinutes: 10 + offset * 5 + li * 15, downtimeReason: offset % 2 ? 'Mould change' : 'Mixer cleaning', notes: offset % 4 === 0 ? 'Synthetic note for the day' : '' }], created_at: now });
+        prods.forEach((pr, pi) => {
+          const presses = 80 + offset * 7 + li * 11 + pi * 5;
+          productions.push({ id: `vol-prod-${offset}-${li}-${pi}`, session_id: sessionId, date: d, line_id: lineId, product_id: pr.id, shift_id: 'fixture-shift', pieces_per_press: pr.per, presses, produced: Math.round(presses * pr.per * 100) / 100, created_at: now });
+          records.push({ id: `vol-mat-${offset}-${li}-${pi}`, date: d, line_id: lineId, product_id: pr.id, mix_count: 2 + pi, materials: materials.map((m, index) => item(m, [100, 1625, 1550, 0][index] + offset)), total_cost: 13100 + offset * 40, created_at: now });
+          quality.push({ id: `vol-q-${offset}-${li}-${pi}`, date: d, product_id: pr.id, product_name: pr.id === 'fixture-block' ? 'Fixture Block' : 'Fixture Solid', line_id: lineId, line_name: li ? 'Fixture Line 2' : 'Fixture Line 1', test_date: d,
+            samples: [1, 2, 3].map(n => ({ sampleNumber: n, actualHeight: 200, actualWeight: 99, load: 4, compression: (offset + n + li) % 5 === 0 ? 12 : 20, compressionResult: (offset + n + li) % 5 === 0 ? 'FAIL' : 'PASS' })), created_at: now });
+        });
+        releases.push({ id: `vol-rel-${offset}-${li}`, release_date: d, line_id: lineId, product_id: 'fixture-block', released_quantity: 500 + offset * 10, data_source: 'MANUAL_ENTRY', created_at: now });
+      });
+    }
+    Object.assign(tables, { production_sessions: sessions, productions, material_records: records, quality_tests: quality, output_releases: releases });
+  }
   if (scenario === 'empty') for (const key of ['productions', 'production_sessions', 'material_records']) tables[key] = [];
   return tables;
 }

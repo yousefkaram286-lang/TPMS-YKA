@@ -336,9 +336,9 @@ describe('ReportService', () => {
     });
 
     it('mirrors head, body and column widths together in Arabic so the first column sits at the right edge', () => {
-      const t = captureTable('ar', [['A', 'B', 'C']], [['1', '2', '3']], { 0: { cellWidth: 10 }, 1: { cellWidth: 20 }, 2: { cellWidth: 30 } });
+      const t = captureTable('ar', [['A', 'B', 'C']], [['p', 'q', 'r']], { 0: { cellWidth: 10 }, 1: { cellWidth: 20 }, 2: { cellWidth: 30 } });
       expect(t.head[0]).toEqual(['C', 'B', 'A']);
-      expect(t.body[0]).toEqual(['3', '2', '1']);
+      expect(t.body[0]).toEqual(['r', 'q', 'p']);
       expect(t.bodyStyles.halign).toBe('right');
       // Width follows its column: the narrow first column is now the last one.
       const widths = [0, 1, 2].map(i => Math.round(t.columnStyles[i].cellWidth));
@@ -347,9 +347,9 @@ describe('ReportService', () => {
     });
 
     it('mirrors a two-column totals table the same way', () => {
-      const t = captureTable('ar', [['K1', 'K2']], [['label', '100']]);
+      const t = captureTable('ar', [['K1', 'K2']], [['label', 'value']]);
       expect(t.head[0]).toEqual(['K2', 'K1']);
-      expect(t.body[0]).toEqual(['100', 'label']);
+      expect(t.body[0]).toEqual(['value', 'label']);
     });
   });
 
