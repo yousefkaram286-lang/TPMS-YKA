@@ -204,11 +204,16 @@ export class MaterialsService {
       if (!item.materialName || !item.materialName.trim()) {
         return new Error(`Material name is required on item ${i + 1}`);
       }
-      if (item.perMixActual == null) {
-        return new Error(`Actual per mix is required for ${item.materialName || item.materialId}`);
-      }
-      if (item.perMixActual < 0) {
-        return new Error(`Actual per mix cannot be negative for ${item.materialName || item.materialId}`);
+      // F3: an unentered quantity is a valid state, not a validation error. It is
+      // stored as null and every reader treats it as "not recorded". A value that
+      // is present must still be a real, non-negative number.
+      if (item.perMixActual !== null && item.perMixActual !== undefined) {
+        if (!Number.isFinite(item.perMixActual)) {
+          return new Error(`Actual per mix is not a number for ${item.materialName || item.materialId}`);
+        }
+        if (item.perMixActual < 0) {
+          return new Error(`Actual per mix cannot be negative for ${item.materialName || item.materialId}`);
+        }
       }
     }
     return null;
