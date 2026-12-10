@@ -24,6 +24,8 @@ describe('SupabaseMasterDataSeedService', () => {
     localStorage.removeItem(SUPABASE_MASTER_SEED_DONE_KEY);
   });
 
+  afterEach(() => localStorage.removeItem(SUPABASE_MASTER_SEED_DONE_KEY));
+
   it('seeds the confirmed baseline once and is additive/idempotent on re-run', async () => {
     build();
     const first = await svc.runSeed();

@@ -79,6 +79,8 @@ class FakeAuth {
 }
 
 describe('NotificationService', () => {
+  afterEach(() => localStorage.removeItem(NOTIFICATION_READ_KEY));
+
   beforeEach(() => {
     localStorage.removeItem(NOTIFICATION_READ_KEY);
     TestBed.configureTestingModule({
