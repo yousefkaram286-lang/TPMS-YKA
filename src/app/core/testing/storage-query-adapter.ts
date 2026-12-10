@@ -22,10 +22,22 @@ export function storageQueryAdapter(storage: StorageService): any {
       insert: (value: any) => { mode = 'add'; payload = value; return query; },
       update: (value: any) => { mode = 'update'; payload = value; return query; },
       delete: () => { mode = 'delete'; return query; },
-      order: () => execute(false),
+      // Chainable like the real PostgREST builder: the services now order by a
+      // date and then by id, so a second .order() must work. Pagination is
+      // accepted and ignored here; these fixtures hold a handful of rows.
+      order: () => chainable(),
+      range: () => chainable(),
+      limit: () => chainable(),
       single: () => execute(true),
       then: (resolve: any, reject: any) => execute(false).then(resolve, reject)
     };
+    const chainable = (): any => ({
+      order: () => chainable(),
+      range: () => chainable(),
+      limit: () => chainable(),
+      single: () => execute(true),
+      then: (resolve: any, reject: any) => execute(false).then(resolve, reject)
+    });
     async function execute(single: boolean): Promise<any> {
       try {
         let data: any;

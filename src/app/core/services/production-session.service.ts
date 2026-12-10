@@ -68,7 +68,9 @@ export class ProductionSessionService {
     const page = (from: number, to: number) => {
       let query = this.supabaseService.client.from(this.tableName).select('*');
       if (range) query = query.gte('date', range.startDate).lte('date', range.endDate);
-      return withPage(query.order('date', { ascending: false }), from, to);
+      // A unique tiebreaker: paging on a non-unique sort key can repeat or skip
+      // rows between pages, and a repeated row is a silently wrong total.
+      return withPage(query.order('date', { ascending: false }).order('id', { ascending: true }), from, to);
     };
     return from(fetchAllRows<any>(page)).pipe(
       map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
