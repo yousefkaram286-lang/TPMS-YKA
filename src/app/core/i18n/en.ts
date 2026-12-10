@@ -1045,6 +1045,7 @@ export const EN: TranslationCatalog = {
   'settings.productionConfig.delete.title': 'Delete Configuration?',
   'settings.productionConfig.delete.message': 'Are you sure you want to delete this configuration? Production entries will no longer be able to use this combination.',
   'settings.productionConfig.delete.confirm': 'Delete',
+  'settings.productionConfig.delete.failed': "The configuration was not deleted. Try again.",
   'settings.productionConfig.dialog.title.add': 'Add Configuration',
   'settings.productionConfig.dialog.title.edit': 'Edit Configuration',
   'settings.productionConfig.dialog.loading': 'Loading master data...',

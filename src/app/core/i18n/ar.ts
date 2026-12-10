@@ -1042,6 +1042,7 @@ export const AR: TranslationCatalog = {
   'settings.productionConfig.delete.title': 'حذف الإعداد؟',
   'settings.productionConfig.delete.message': 'هل أنت متأكد من رغبتك في حذف هذا الإعداد؟ إدخالات الإنتاج لن تتمكن بعد ذلك من استخدام هذا الجمع.',
   'settings.productionConfig.delete.confirm': 'حذف',
+  'settings.productionConfig.delete.failed': "لم يتم حذف الإعداد. حاول مرة أخرى.",
   'settings.productionConfig.dialog.title.add': 'إضافة إعداد',
   'settings.productionConfig.dialog.title.edit': 'تعديل إعداد',
   'settings.productionConfig.dialog.loading': 'جارٍ تحميل البيانات الأساسية...',

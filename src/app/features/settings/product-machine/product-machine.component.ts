@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ProductMachineService } from '../../../core/services/product-machine.service';
 import { ProductService } from '../../../core/services/product.service';
@@ -286,6 +287,7 @@ export class ProductMachineComponent implements OnInit {
   private productService = inject(ProductService);
   private machineService = inject(MachineService);
   private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
 
   configs: ProductMachineConfig[] = [];
@@ -385,7 +387,12 @@ export class ProductMachineComponent implements OnInit {
           next: () => this.loadData(),
           error: (err) => {
             console.error('[ProductMachineComponent] Delete failed:', err);
-            // In a real app we'd show a toast here, but console is fine for now
+            // A refused delete must not look like a silent success.
+            this.snackBar.open(
+              this.translation.translate('settings.productionConfig.delete.failed'),
+              this.translation.translate('common.close'),
+              { duration: 4000 }
+            );
           }
         });
       }
