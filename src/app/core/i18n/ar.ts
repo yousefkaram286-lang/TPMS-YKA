@@ -47,6 +47,7 @@ export const AR: TranslationCatalog = {
   'reports.title': 'التقارير',
   'reports.subtitle': 'تقارير تشغيلية مبنية على البيانات المسجلة',
   'reports.export': 'تحميل PDF',
+  'reports.preparingExport': "جارٍ تحضير التصدير...",
   'reports.filter.kind': 'التقرير',
   'reports.filter.from': 'من',
   'reports.filter.to': 'إلى',

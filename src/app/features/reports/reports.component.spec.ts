@@ -1,0 +1,115 @@
+// ============================================================
+// TPMS — Reports Center: the export hands the PDF dialog what it needs
+// ------------------------------------------------------------
+// The page used to open ReportDialogComponent bare. That dialog
+// builds its PDF from a dashboard snapshot and a ReportService
+// supplied by whoever opens it, so a bare open failed silently:
+// the button looked live and produced nothing. These checks pin
+// the wiring, the permission and the failure path.
+// ============================================================
+import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+
+import { ReportsComponent } from './reports.component';
+import { ReportsService } from './reports.service';
+import { DashboardService } from '../../core/services/dashboard.service';
+import { ReportService } from '../../core/services/report.service';
+import { LineService } from '../../core/services/line.service';
+import { ProductService } from '../../core/services/product.service';
+import { TranslationService } from '../../core/services/translation.service';
+import { PermissionService } from '../../core/permissions/permission.service';
+import { emptyResult } from './reports.model';
+
+class FakeReportsService {
+  build = () => of(emptyResult('production'));
+}
+
+class FakeDashboardService {
+  fail = false;
+  localDateStr = () => '2026-12-10';
+  loadAll = () => this.fail
+    ? throwError(() => new Error('network down'))
+    : of({ productions: [], sessions: [], materials: [], qualityTests: [], releases: [],
+           lines: [], products: [], shifts: [], materialsMaster: [], unitCostsMaster: [] });
+}
+
+describe('ReportsComponent export wiring', () => {
+  let dialog: jasmine.SpyObj<MatDialog>;
+  let dashboard: FakeDashboardService;
+  let mayExport = true;
+
+  beforeEach(async () => {
+    mayExport = true;
+    dialog = jasmine.createSpyObj('MatDialog', ['open']);
+    await TestBed.configureTestingModule({
+      imports: [ReportsComponent],
+      providers: [
+        { provide: ReportsService, useClass: FakeReportsService },
+        { provide: DashboardService, useClass: FakeDashboardService },
+        { provide: ReportService, useValue: { generate: () => Promise.resolve(true) } },
+        { provide: LineService, useValue: { getAll: () => of([]) } },
+        { provide: ProductService, useValue: { getAll: () => of([]) } },
+        { provide: TranslationService, useValue: { translate: (k: string) => k, dir: () => 'ltr' } },
+        { provide: PermissionService, useValue: { can: (p: string) => (p === 'reports:export' ? mayExport : true) } },
+        { provide: MatDialog, useValue: dialog },
+      ],
+    }).compileComponents();
+    dashboard = TestBed.inject(DashboardService) as unknown as FakeDashboardService;
+  });
+
+  function render() {
+    const fixture = TestBed.createComponent(ReportsComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('opens the PDF dialog on the previewed report, with the snapshot and service it needs', () => {
+    const dialogRef: any = { componentInstance: {} };
+    dialog.open.and.returnValue(dialogRef);
+    const fixture = render();
+
+    fixture.componentInstance.setKind('materials');
+    fixture.componentInstance.setFrom('2026-12-01');
+    fixture.componentInstance.setTo('2026-12-10');
+    fixture.componentInstance.openExport();
+
+    expect(dialog.open).toHaveBeenCalled();
+    expect(dialogRef.componentInstance.data).toBeTruthy();
+    expect(dialogRef.componentInstance.reportService).toBeTruthy();
+    expect(dialogRef.componentInstance.dialogRef).toBe(dialogRef);
+    expect(dialogRef.componentInstance.reportType).toBe('materials');
+    expect(dialogRef.componentInstance.customStart).toBe('2026-12-01');
+    expect(dialogRef.componentInstance.customEnd).toBe('2026-12-10');
+  });
+
+  it('maps a kind with no dedicated PDF onto the complete report', () => {
+    const dialogRef: any = { componentInstance: {} };
+    dialog.open.and.returnValue(dialogRef);
+    const fixture = render();
+
+    fixture.componentInstance.setKind('downtime');
+    fixture.componentInstance.openExport();
+
+    expect(dialogRef.componentInstance.reportType).toBe('complete');
+  });
+
+  it('offers no export to a role without the export right', () => {
+    mayExport = false;
+    const fixture = render();
+    fixture.componentInstance.openExport();
+
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.section-actions button')).toBeNull();
+  });
+
+  it('does not open a dialog when the snapshot read fails', () => {
+    dashboard.fail = true;
+    const fixture = render();
+    fixture.componentInstance.openExport();
+
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.error()).toBeTrue();
+    expect(fixture.componentInstance.preparingExport()).toBeFalse();
+  });
+});

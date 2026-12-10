@@ -22,6 +22,9 @@ import {
   emptyResult,
 } from './reports.model';
 import { ReportDialogComponent } from '../dashboard/dashboard.component';
+import { DashboardData } from '../../core/services/dashboard.service';
+import { ReportService, ReportType } from '../../core/services/report.service';
+import { PermissionService } from '../../core/permissions/permission.service';
 import { Line } from '../../core/models/line.model';
 import { Product } from '../../core/models/product.model';
 import { LineService } from '../../core/services/line.service';
@@ -39,9 +42,9 @@ import { ProductService } from '../../core/services/product.service';
           <p>{{ translation.translate('reports.subtitle') }}</p>
         </div>
         <div class="section-actions">
-          <button type="button" class="btn-primary" (click)="openExport()">
+          <button type="button" class="btn-primary" *ngIf="canExport()" (click)="openExport()" [disabled]="loading() || preparingExport()">
             <mat-icon>download</mat-icon>
-            {{ translation.translate('reports.export') }}
+            {{ translation.translate(preparingExport() ? 'reports.preparingExport' : 'reports.export') }}
           </button>
         </div>
       </div>
@@ -178,6 +181,8 @@ export class ReportsComponent implements OnInit {
   private lineService = inject(LineService);
   private productService = inject(ProductService);
   private dialog = inject(MatDialog);
+  private reportService = inject(ReportService);
+  private permissions = inject(PermissionService);
 
   readonly kinds = REPORT_KINDS;
   readonly kind = signal<ReportKind>('production');
@@ -191,6 +196,22 @@ export class ReportsComponent implements OnInit {
   readonly error = signal(false);
   readonly lines = signal<Line[]>([]);
   readonly products = signal<Product[]>([]);
+  /** True while the full dataset is being fetched for the PDF export. */
+  readonly preparingExport = signal(false);
+  /** Export needs the export right, not just the view right. */
+  readonly canExport = computed(() => this.permissions.can('reports:export'));
+
+  /** How each report kind maps onto the existing PDF report set. */
+  private static readonly PDF_TYPE: Record<ReportKind, ReportType> = {
+    production: 'production',
+    materials: 'materials',
+    quality: 'quality',
+    downtime: 'complete',
+    lines: 'complete',
+    output: 'complete',
+    costs: 'complete',
+    efficiency: 'complete',
+  };
 
   private filters = computed<ReportFilters>(() => ({
     from: this.from(),
@@ -228,7 +249,40 @@ export class ReportsComponent implements OnInit {
     return value;
   }
 
+  /**
+   * Opens the existing PDF report dialog on the report being previewed.
+   *
+   * The dialog builds its PDF from a full dashboard snapshot and a ReportService,
+   * both handed to it by whoever opens it. Opening it bare, as this page used to,
+   * left those fields unset, so the export failed silently. The snapshot is loaded
+   * here, the kind is carried across, and the date filter is preset to the range on
+   * screen so the PDF matches the preview.
+   */
   openExport(): void {
-    this.dialog.open(ReportDialogComponent, { panelClass: 'report-dialog-panel', autoFocus: false });
+    if (!this.canExport() || this.loading() || this.preparingExport()) return;
+    this.preparingExport.set(true);
+    this.dashboardService.loadAll().subscribe({
+      next: (data: DashboardData) => {
+        const dialogRef = this.dialog.open(ReportDialogComponent, {
+          width: '520px',
+          panelClass: 'report-dialog-panel',
+          autoFocus: false,
+        });
+        const instance = dialogRef.componentInstance;
+        instance.data = data;
+        instance.reportService = this.reportService;
+        instance.dialogRef = dialogRef;
+        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()];
+        instance.datePreset = 'custom';
+        instance.customStart = this.from();
+        instance.customEnd = this.to();
+        this.preparingExport.set(false);
+      },
+      error: () => {
+        // A failed read must not look like a working export.
+        this.preparingExport.set(false);
+        this.error.set(true);
+      },
+    });
   }
 }
