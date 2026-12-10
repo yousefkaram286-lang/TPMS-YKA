@@ -1,0 +1,65 @@
+import {
+  ALL_PERMISSIONS,
+  ROLE_PERMISSIONS,
+  SECTIONS,
+  ACTIONS,
+  permissionsForRole,
+  rightsFor,
+} from './permission.model';
+
+describe('permission matrix', () => {
+  it('covers every section and action exactly once', () => {
+    expect(ALL_PERMISSIONS.length).toBe(SECTIONS.length * ACTIONS.length);
+    expect(new Set(ALL_PERMISSIONS).size).toBe(ALL_PERMISSIONS.length);
+  });
+
+  it('gives the Admin role every permission', () => {
+    for (const permission of ALL_PERMISSIONS) {
+      expect(ROLE_PERMISSIONS.Admin).toContain(permission);
+    }
+  });
+
+  it('keeps the User role read-only on business data', () => {
+    const user = ROLE_PERMISSIONS.User;
+    for (const permission of user) {
+      expect(permission.endsWith(':view')).toBe(true);
+    }
+  });
+
+  it('does not give the User role the users or settings sections', () => {
+    const user = ROLE_PERMISSIONS.User;
+    expect(user).not.toContain('users:view');
+    expect(user).not.toContain('settings:view');
+    expect(user).not.toContain('users:edit');
+    expect(user).not.toContain('settings:edit');
+  });
+
+  it('gives the User role no write or export permission at all', () => {
+    for (const action of ['create', 'edit', 'delete', 'export'] as const) {
+      expect(ROLE_PERMISSIONS.User.some((p) => p.endsWith(`:${action}`))).toBe(false);
+    }
+  });
+
+  it('returns no permissions for a signed-out user', () => {
+    expect(permissionsForRole(null).length).toBe(0);
+    expect(permissionsForRole(undefined).length).toBe(0);
+  });
+
+  it('reports section rights for a role', () => {
+    expect(rightsFor(ROLE_PERMISSIONS.Admin, 'production')).toEqual({
+      view: true,
+      create: true,
+      edit: true,
+      delete: true,
+      export: true,
+    });
+    expect(rightsFor(ROLE_PERMISSIONS.User, 'production')).toEqual({
+      view: true,
+      create: false,
+      edit: false,
+      delete: false,
+      export: false,
+    });
+    expect(rightsFor(ROLE_PERMISSIONS.User, 'settings').view).toBe(false);
+  });
+});

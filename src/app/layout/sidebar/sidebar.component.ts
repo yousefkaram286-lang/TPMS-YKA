@@ -13,6 +13,7 @@ import { NavItem } from '../../core/models/nav-item.model';
 import { UserAvatarComponent } from '../../shared/components/user-avatar/user-avatar.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { TranslationService } from '../../core/services/translation.service';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-sidebar',
@@ -36,8 +37,12 @@ export class SidebarComponent {
   readonly currentUser = this.auth.currentUser;
   readonly isAdmin     = this.auth.isAdmin;
 
+  private permissions = inject(PermissionService);
+
+  /** Only the sections this user may actually open are listed. */
   readonly navItems = computed<NavItem[]>(() =>
     NAV_ITEMS.filter((item) => {
+      if (item.permission) return this.permissions.can(item.permission);
       if (!item.roles) return true;
       const role = this.auth.userRole();
       return role ? item.roles.includes(role) : false;
