@@ -383,3 +383,132 @@
     }
   }
 }
+
+// ============================================================
+// Notifications menu (overlay panel, styled globally through
+// ::ng-deep because Material renders it outside the component)
+// ============================================================
+::ng-deep .notifications-menu {
+  --mat-menu-container-color: var(--surface);
+  --mat-menu-item-label-text-color: var(--text-primary);
+
+  .mat-mdc-menu-panel,
+  .mdc-menu-surface {
+    background: var(--surface) !important;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg) !important;
+    box-shadow: var(--shadow-lg) !important;
+    // Never let the panel push past a phone viewport: the widest
+    // margin a 390px screen can afford on either side is 12px.
+    // Material sizes the panel from the viewport edge; a fixed inner
+    // width then overflows it and the head row gets clipped. Let the
+    // panel take a phone-safe width and the content follow it.
+    width: min(340px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    overflow: hidden;
+  }
+}
+
+.notifications {
+  width: 100%;
+  min-width: 0;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-2) 0;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  &__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  &__mark {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: var(--text-xs, 0.75rem);
+    color: var(--accent);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  &__state {
+    padding: var(--space-4);
+    font-size: var(--text-sm, 0.875rem);
+    color: var(--text-secondary);
+    text-align: center;
+  }
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    background: none;
+    border: 0;
+    border-inline-start: 3px solid transparent;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--surface-alt);
+      outline: none;
+    }
+
+    &--unread {
+      border-inline-start-color: var(--accent);
+      background: var(--surface-alt);
+    }
+  }
+
+  &__icon {
+    flex: 0 0 auto;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--text-secondary);
+
+    &--error {
+      color: var(--error);
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__text {
+    font-size: var(--text-sm, 0.875rem);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__subject {
+    font-size: var(--text-xs, 0.75rem);
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
