@@ -61,6 +61,14 @@ import { TranslationService } from '../../core/services/translation.service';
       flex-wrap: wrap;
       gap: 4px;
 
+      // On a phone the tab strip is wider than the screen. Material hides the
+      // overflow behind pagination arrows; let the links wrap instead so no
+      // tab is unreachable.
+      ::ng-deep .mat-mdc-tab-links {
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+
       // Override Material tab link styles
       ::ng-deep a.mat-mdc-tab-link {
         min-width: unset;
