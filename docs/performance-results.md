@@ -1,0 +1,68 @@
+# Performance results — first measurements
+
+Measured 2026-12-10 in-process (PGlite, Postgres semantics) against the real
+migrations from `supabase/migrations` applied in `staging/migration-order.txt`
+order. Harness: `staging/perf/bench.mjs`. Every number below is a single
+measured run on this machine, not an average: read them as magnitudes and ratios,
+not as a service level.
+
+These are database timings. They do **not** include the network hop, PostgREST,
+row serialisation into JSON over HTTP, or Angular rendering. A real dashboard
+load on staging will be slower than any number here.
+
+## The finding: the Dashboard reads whole tables
+
+`DashboardService.loadAll()` fetches **ten whole tables** with `select('*')` and no
+date filter — productions, production_sessions, material_records, quality_tests,
+output_releases, products, shifts, lines, materials, unit_costs — and only then
+filters by date in memory (`filterData`, `dashboard.service.ts:276`). So the cost
+of opening the Dashboard grows with the total history in the factory, not with the
+period being viewed.
+
+## `select * from productions` (the Dashboard's biggest read)
+
+| rows | table size | before | after index migration |
+| --- | --- | --- | --- |
+| 1,000 | 320 kB | 30.5 ms | 14.5 ms |
+| 10,000 | 1.8 MB | 148 ms | 125 ms |
+| 50,000 | 8.2 MB | 651 ms | 640 ms |
+| 100,000 | 16 MB | 1,378 ms | 1,310 ms |
+| 500,000 | 80 MB | 7,103 ms | 6,733 ms |
+
+Indexes barely move this, and that is the point: a full table read cannot be
+indexed away. At 500,000 rows the productions read alone costs about 7 seconds
+before any of the other nine tables, any JSON transfer, or any rendering.
+
+## The other query shapes (same data, before -> after index migration)
+
+| shape | 10,000 | 50,000 | 100,000 | 500,000 |
+| --- | --- | --- | --- | --- |
+| date range, 30 days (`where date between ...`) | 8.0 -> 4.9 ms | 26.6 -> 23.9 ms | 63.2 -> 51.6 ms | 306.7 -> 250.9 ms |
+| aggregate `sum(produced)` over 30 days | 1.8 -> 0.5 ms | 4.3 -> 2.7 ms | 12.7 -> 4.1 ms | 37.2 -> 6.0 ms |
+| page of 50 ordered by date desc | 2.2 -> 1.8 ms | 8.6 -> 3.1 ms | 11.1 -> 5.4 ms | 43.8 -> 1.9 ms |
+
+So the date-filtered shapes are cheap once filtered in the database: at 500,000
+rows a 30-day aggregate is 6 ms and a page is 1.9 ms. The 250 ms on the range
+query is mostly the 20,000 rows it returns; the aggregate and the page show the
+query engine doing the work, not moving data.
+
+## What this implies (next step, not yet done)
+
+The win is not an index; it is to stop sending the whole table. The fix, in
+`DashboardService.loadAll()` and the services behind it: pass the selected date
+range down as `.gte('date', from).lte('date', to)` on the five period tables and
+aggregate where the numbers are only needed as totals. That changes what crosses
+the network, not what is computed: every KPI and factory rule (efficiency, the
+390-minute base) stays exactly as it is. It needs its own tests before it lands,
+so it is the next performance item rather than something done blind here.
+
+## Prepared, not applied
+
+`staging/perf/20261211_dashboard_indexes.sql` — indexes on the date columns and on
+`productions.session_id`. It lives **outside** `supabase/migrations` on purpose, so
+no push or bootstrap picks it up. It changes query plans only: no column, no
+constraint, no formula, no stored value.
+
+Apply it only after the date-filter change, when the measurements show it helps.
+On the numbers above it is worth having for the aggregate (6x at 500k) and the
+paged read (23x at 500k), and it is close to irrelevant for a full table read.
