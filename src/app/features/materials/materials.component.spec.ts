@@ -149,6 +149,27 @@ describe('MaterialsComponent i18n', () => {
     expect(message).toBe(EN['common.saveFailed']);
   });
 
+  it('reports a save the client refuses on the spot, and keeps the same submission id', async () => {
+    // The isolated fixture client throws while the call is being built; without
+    // the guard the exception escapes the error handler and the form looks saved.
+    const service = TestBed.inject(MaterialsService) as unknown as FakeMaterialsService;
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance as any;
+
+    populateForm(comp);
+    const submissionId = comp.pendingSubmissionId || (comp.pendingSubmissionId = comp.newSubmissionId());
+    service.createIdempotent = () => { throw new Error('Fixture client is read-only.'); };
+
+    expect(() => comp.saveMaterials()).not.toThrow();
+    const snackBar = TestBed.inject(MatSnackBar) as unknown as jasmine.SpyObj<MatSnackBar>;
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toBe(EN['common.saveFailed']);
+    expect(comp.saving).toBe(false);
+    // A retry must reuse the same id, so the guard's promise still holds.
+    expect(comp.pendingSubmissionId).toBe(submissionId);
+  });
+
   it('says the history read failed instead of showing an empty table, then recovers on retry', async () => {
     const service = TestBed.inject(MaterialsService) as unknown as FakeMaterialsService;
     service.fail = true;

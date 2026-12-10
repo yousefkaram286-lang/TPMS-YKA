@@ -1092,7 +1092,7 @@ export class MaterialsComponent implements OnInit {
       createdAt: new Date().toISOString()
     };
 
-    this.materialsService.createIdempotent(record).subscribe({
+    safeCall(() => this.materialsService.createIdempotent(record)).subscribe({
       next: () => {
         this.saving = false;
         this.submissionGuard.release();
