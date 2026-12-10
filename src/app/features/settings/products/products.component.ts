@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ProductService } from '../../../core/services/product.service';
 import { forkJoin } from 'rxjs';
@@ -32,6 +33,7 @@ import { safeCall } from '../../../core/utils/safe-call.util';
         MatIconModule,
         MatButtonModule,
         MatDialogModule,
+        MatSnackBarModule,
         EmptyStateComponent,
         StatusBadgeComponent
     ],
@@ -356,6 +358,7 @@ export class ProductsComponent implements OnInit {
   private qualityService = inject(QualityService);
   private releaseService = inject(OutputReleaseService);
   private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
 
   private permissions = inject(PermissionService);
@@ -450,7 +453,14 @@ export class ProductsComponent implements OnInit {
         }).afterClosed().subscribe(confirm => {
           if (confirm) {
             const updated = { ...product, active: false };
-            safeCall(() => this.productService.update(updated)).subscribe(() => this.loadProducts());
+            safeCall(() => this.productService.update(updated)).subscribe({
+              next: () => this.loadProducts(),
+              // A refused deactivate must not look like a successful one.
+              error: (err) => {
+                console.error('Failed to deactivate product', err);
+                this.snackBar.open(this.translation.translate('common.deleteFailed'), this.translation.translate('common.close'), { duration: 5000 });
+              }
+            });
           }
         });
       } else {
@@ -465,7 +475,13 @@ export class ProductsComponent implements OnInit {
           }
         }).afterClosed().subscribe(confirm => {
           if (confirm) {
-            safeCall(() => this.productService.delete(product.id)).subscribe(() => this.loadProducts());
+            safeCall(() => this.productService.delete(product.id)).subscribe({
+              next: () => this.loadProducts(),
+              error: (err) => {
+                console.error('Failed to delete product', err);
+                this.snackBar.open(this.translation.translate('common.deleteFailed'), this.translation.translate('common.close'), { duration: 5000 });
+              }
+            });
           }
         });
       }
