@@ -1361,6 +1361,6 @@ export const EN: TranslationCatalog = {
   "dashboard.resource.lines": "production lines",
   "dashboard.resource.materialsMaster": "material master data",
   "dashboard.resource.unitCostsMaster": "material cost configuration",
-  "materials.status.unconfigured": "Not configured / unavailable",
+  "materials.status.unconfigured": "Not configured",
   "materials.status.notApplicable": "Not applicable",
 };

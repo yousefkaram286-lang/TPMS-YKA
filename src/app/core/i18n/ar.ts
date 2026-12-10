@@ -1358,6 +1358,6 @@ export const AR: TranslationCatalog = {
   "dashboard.resource.lines": "خطوط الإنتاج",
   "dashboard.resource.materialsMaster": "البيانات الأساسية للخامات",
   "dashboard.resource.unitCostsMaster": "إعداد تكاليف الخامات",
-  "materials.status.unconfigured": "غير مهيأ / غير متاح",
+  "materials.status.unconfigured": "غير مهيأ",
   "materials.status.notApplicable": "لا ينطبق",
 };
