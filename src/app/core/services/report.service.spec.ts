@@ -308,6 +308,44 @@ describe('ReportService', () => {
     });
   });
 
+  describe('PDF table column order', () => {
+    function captureTable(language: 'en' | 'ar', head: string[][], body: string[][], styles?: Record<number, object>): any {
+      TestBed.inject(TranslationService).setLanguage(language);
+      const real = (svc as any).pdfTable;
+      let captured: any;
+      (svc as any).pdfTable = (d: any, options: any) => { captured = options; return real(d, options); };
+      const doc = new (svc as any).pdf({ unit: 'mm', format: 'a4' });
+      (svc as any).registerPdfFonts(doc, fonts);
+      (svc as any).drawTable(doc, head, body, 20, styles);
+      (svc as any).pdfTable = real;
+      return captured;
+    }
+
+    it('keeps the first column first in English', () => {
+      const t = captureTable('en', [['A', 'B', 'C']], [['1', '2', '3']]);
+      expect(t.head[0]).toEqual(['A', 'B', 'C']);
+      expect(t.body[0]).toEqual(['1', '2', '3']);
+      expect(t.bodyStyles.halign).toBe('left');
+    });
+
+    it('mirrors head, body and column widths together in Arabic so the first column sits at the right edge', () => {
+      const t = captureTable('ar', [['A', 'B', 'C']], [['1', '2', '3']], { 0: { cellWidth: 10 }, 1: { cellWidth: 20 }, 2: { cellWidth: 30 } });
+      expect(t.head[0]).toEqual(['C', 'B', 'A']);
+      expect(t.body[0]).toEqual(['3', '2', '1']);
+      expect(t.bodyStyles.halign).toBe('right');
+      // Width follows its column: the narrow first column is now the last one.
+      const widths = [0, 1, 2].map(i => Math.round(t.columnStyles[i].cellWidth));
+      expect(widths[2]).toBeLessThan(widths[1]);
+      expect(widths[1]).toBeLessThan(widths[0]);
+    });
+
+    it('mirrors a two-column totals table the same way', () => {
+      const t = captureTable('ar', [['K1', 'K2']], [['label', '100']]);
+      expect(t.head[0]).toEqual(['K2', 'K1']);
+      expect(t.body[0]).toEqual(['100', 'label']);
+    });
+  });
+
   describe('QUALITY PDF LANDSCAPE LAYOUT', () => {
     it('quality PDF opens in LANDSCAPE (297 × 210 mm)', async () => {
       const doc = await (svc as any).buildPdfDoc(buildParams({ type: 'quality' }), fonts);
