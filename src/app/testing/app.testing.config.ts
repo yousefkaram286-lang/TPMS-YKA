@@ -1,4 +1,6 @@
 import { ApplicationConfig } from '@angular/core';
+import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { DATE_FORMATS } from '../app.config';
 import { provideRouter } from '@angular/router';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { routes } from '../app.routes';
@@ -23,6 +25,9 @@ export function testingAppConfig(): ApplicationConfig {
   return {
     providers: [
       provideRouter(routes), provideAnimationsAsync(),
+      provideNativeDateAdapter(),
+      { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
+      { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },
       { provide: AuthService, useValue: auth },
       { provide: SupabaseService, useValue: { client: new ReadOnlyFixtureClient(syntheticTables(scenario), delay, scenario === 'error' ? 'material_records' : '') } }
     ]

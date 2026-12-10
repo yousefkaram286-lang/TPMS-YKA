@@ -1,4 +1,5 @@
 import { ApplicationConfig, APP_INITIALIZER } from '@angular/core';
+import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
@@ -27,8 +28,27 @@ export function initializeSupabaseMasterData(seedService: SupabaseMasterDataSeed
   return () => seedService.initialize();
 }
 
+/**
+ * Dates are entered and read day-first (9/12/2026 is 9 December), which is how
+ * the plant writes them. The Material datepicker otherwise follows the browser
+ * locale and renders month-first, so the format is pinned here instead of
+ * depending on the machine that opens the app.
+ */
+export const DATE_FORMATS = {
+  parse: { dateInput: 'dd/MM/yyyy' },
+  display: {
+    dateInput: 'dd/MM/yyyy',
+    monthYearLabel: 'MMM yyyy',
+    dateA11yLabel: 'LL',
+    monthYearA11yLabel: 'MMMM yyyy'
+  }
+};
+
 export const appConfig: ApplicationConfig = {
   providers: [
+    provideNativeDateAdapter(),
+    { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
+    { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },
     provideRouter(routes), 
     provideAnimationsAsync(),
     {
