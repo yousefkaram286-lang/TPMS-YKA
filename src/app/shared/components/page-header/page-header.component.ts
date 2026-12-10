@@ -2,7 +2,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 // ============================================================
 // TPMS — PageHeader Component
 // ============================================================
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterModule } from '@angular/router';
@@ -44,6 +44,7 @@ export interface Breadcrumb {
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .page-header {
       margin-bottom: var(--space-8);

@@ -1,7 +1,7 @@
 import { authErrorKey } from '../../core/i18n/auth-error-keys';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { TranslationService } from '../../core/services/translation.service';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -38,7 +38,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
             <div class="avatar-info">
               <h3><bdi>{{ currentUser()?.displayName }}</bdi></h3>
               <p><bdi>{{ currentUser()?.email }}</bdi></p>
-              <div class="role-badge">{{ ('nav.role.' + currentUser()?.role?.toLowerCase()) | translate }}</div>
+              <div class="role-badge">{{ ('nav.role.' + $safeNavigationMigration(currentUser()?.role?.toLowerCase())) | translate }}</div>
             </div>
           </div>
 
@@ -157,6 +157,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     :host {
       display: block;

@@ -1,6 +1,6 @@
 import { displayServiceMessage } from '../../core/i18n/service-message-keys';
 import { authErrorKey } from '../../core/i18n/auth-error-keys';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,6 +16,7 @@ import { User } from '../../core/models/user.model';
     selector: 'app-user-management',
     imports: [CommonModule, ReactiveFormsModule, MatIconModule, PageHeaderComponent, AppCardComponent, EmptyStateComponent],
     templateUrl: './user-management.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./user-management.component.scss']
 })
 export class UserManagementComponent implements OnInit {

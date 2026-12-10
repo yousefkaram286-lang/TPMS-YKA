@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, Inject } from '@angular/core';
+import { Component, OnInit, inject, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators, FormGroup } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
@@ -131,6 +131,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .settings-section { display: flex; flex-direction: column; gap: var(--space-6); height: 100%; }
     .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4); background: var(--surface); padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); }
@@ -351,6 +352,7 @@ export class UnitCostsComponent implements OnInit {
       </mat-dialog-actions>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
     .dialog-header {

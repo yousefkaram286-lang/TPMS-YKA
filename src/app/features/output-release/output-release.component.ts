@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — Output Release Component (Phase D)
 // ============================================================
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { MatTableModule, MatTableDataSource } from '@angular/material/table';
@@ -301,6 +301,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     :host {
       display: block;

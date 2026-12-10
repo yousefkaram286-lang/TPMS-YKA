@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — User Avatar Component
 // ============================================================
-import { Component, Input, OnChanges } from '@angular/core';
+import { Component, Input, OnChanges, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { User } from '../../../core/models/user.model';
 
@@ -18,6 +18,7 @@ import { User } from '../../../core/models/user.model';
       <span class="avatar__initials">{{ initials }}</span>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .avatar {
       display: flex;

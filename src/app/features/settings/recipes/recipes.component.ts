@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, Inject } from '@angular/core';
+import { Component, OnInit, inject, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators, FormGroup, FormsModule } from '@angular/forms';
 import { MatTableModule } from '@angular/material/table';
@@ -131,6 +131,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .settings-section { display: flex; flex-direction: column; gap: var(--space-6); height: 100%; }
     .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4); background: var(--surface); padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); }
@@ -375,7 +376,7 @@ export class RecipesComponent implements OnInit {
                 <label *ngIf="i === 0">{{ translation.translate('settings.recipes.dialog.quantity') }}</label>
                 <div class="input-with-unit">
                   <input type="number" formControlName="quantity" class="form-control" min="0.1" step="0.1" [class.is-invalid]="item.get('quantity')?.invalid && item.get('quantity')?.touched">
-                  <span class="unit-label">{{ getMaterialUnit(item.get('materialId')?.value) }}</span>
+                  <span class="unit-label">{{ getMaterialUnit($safeNavigationMigration(item.get('materialId')?.value)) }}</span>
                 </div>
               </div>
 
@@ -403,6 +404,7 @@ export class RecipesComponent implements OnInit {
       </mat-dialog-actions>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
 

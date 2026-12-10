@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — StatusBadge Component
 // ============================================================
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 
@@ -21,6 +21,7 @@ export type BadgeSize    = 'sm' | 'md' | 'lg';
       {{ label }}
     </span>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .badge {
       display: inline-flex;

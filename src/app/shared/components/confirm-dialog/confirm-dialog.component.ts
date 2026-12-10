@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — ConfirmDialog Component (UI shell)
 // ============================================================
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialogModule, MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -43,6 +43,7 @@ export interface ConfirmDialogData {
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .confirm-dialog {
       min-width: 360px;

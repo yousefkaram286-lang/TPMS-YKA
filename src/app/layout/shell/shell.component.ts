@@ -16,7 +16,7 @@
 // is scoped to `.tpms-dir[dir="rtl"]`, so it only activates on
 // translated RTL pages and never leaks into untranslated ones.
 // ============================================================
-import { Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, inject, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
 import { MatSidenavModule } from '@angular/material/sidenav';
@@ -81,6 +81,7 @@ import { TranslationService } from '../../core/services/translation.service';
 
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .app-container {
       display: flex;

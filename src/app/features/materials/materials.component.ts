@@ -1,5 +1,5 @@
 import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toNullableNumber } from '../../core/utils/number-input.util';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
@@ -156,27 +156,27 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                   <tbody formArrayName="materials">
                     <tr *ngFor="let item of materials.controls; let i = index" [formGroupName]="i">
                       <td><span class="font-medium">{{ item.get('materialName')?.value }}</span></td>
-                      <td>{{ unitLabel(item.get('unit')?.value) }}</td>
+                      <td>{{ unitLabel($safeNavigationMigration(item.get('unit')?.value)) }}</td>
                       <td>
-                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('perMixStandard')?.value) }}</span>
+                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix($safeNavigationMigration(item.get('perMixStandard')?.value)) }}</span>
                       </td>
                       <td>
                         <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onPerMixChange(i)" [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched" min="0" placeholder="—">
                       </td>
-                      <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('theoreticalQuantity')?.value) }}</ng-container></td>
+                      <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix($safeNavigationMigration(item.get('theoreticalQuantity')?.value)) }}</ng-container></td>
                       <td>
-                        <span class="font-bold">{{ formatPerMix(item.get('actualQuantity')?.value) }}</span>
+                        <span class="font-bold">{{ formatPerMix($safeNavigationMigration(item.get('actualQuantity')?.value)) }}</span>
                       </td>
                       <td>
-                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
-                          {{ (item.get('variance')?.value > 0 ? '+' : '') + formatPerMix(item.get('variance')?.value) }}
+                        <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass($safeNavigationMigration(item.get('variance')?.value))">
+                          {{ (item.get('variance')?.value > 0 ? '+' : '') + formatPerMix($safeNavigationMigration(item.get('variance')?.value)) }}
                         </span>
                       </td>
                       <td>
-                        <span *ngIf="item.get('dimensionOk')?.value">{{ item.get('unitCost')?.value | number:'1.2-4' }} / {{ unitLabel(item.get('unit')?.value) }}</span>
+                        <span *ngIf="item.get('dimensionOk')?.value">{{ $safeNavigationMigration(item.get('unitCost')?.value) | number:'1.2-4' }} / {{ unitLabel($safeNavigationMigration(item.get('unit')?.value)) }}</span>
                         <span *ngIf="!item.get('dimensionOk')?.value" class="text-muted" [title]="translation.translate('materials.cost.notCompatibleTitle')">{{ translation.translate('materials.cost.na') }}</span>
                       </td>
-                      <td><ng-container *ngIf="presentation.itemCost(item.value) !== null; else notConfigured">{{ item.get('totalCost')?.value | number:'1.2-2' }}</ng-container></td>
+                      <td><ng-container *ngIf="presentation.itemCost(item.value) !== null; else notConfigured">{{ $safeNavigationMigration(item.get('totalCost')?.value) | number:'1.2-2' }}</ng-container></td>
                     </tr>
                   </tbody>
                   <tfoot>
@@ -286,6 +286,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     :host {
       display: block;

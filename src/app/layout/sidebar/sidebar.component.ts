@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — Sidebar Component
 // ============================================================
-import { Component, Input, Output, EventEmitter, computed, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -22,6 +22,7 @@ import { TranslationService } from '../../core/services/translation.service';
         UserAvatarComponent, StatusBadgeComponent,
     ],
     templateUrl: './sidebar.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./sidebar.component.scss']
 })
 export class SidebarComponent {

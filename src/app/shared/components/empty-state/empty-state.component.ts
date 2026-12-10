@@ -2,7 +2,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 // ============================================================
 // TPMS — EmptyState Component
 // ============================================================
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 
@@ -24,6 +24,7 @@ import { MatIconModule } from '@angular/material/icon';
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .empty-state {
       display: flex;

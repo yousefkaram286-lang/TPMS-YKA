@@ -6,7 +6,7 @@
 // screen (so language can be chosen before authentication).
 // ============================================================
 
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -27,6 +27,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       <span class="lang-switcher__label">{{ translation.isArabic() ? 'EN' : 'ع' }}</span>
     </button>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [
         `
       .lang-switcher {

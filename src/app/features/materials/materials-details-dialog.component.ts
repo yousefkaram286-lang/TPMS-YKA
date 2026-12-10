@@ -1,6 +1,6 @@
 import { materialVolumePreview, NOT_APPLICABLE } from '../../core/utils/material-volume.util';
 import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
-import { Component, Inject, inject } from '@angular/core';
+import { Component, Inject, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -112,6 +112,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
       </mat-dialog-actions>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .details-grid {
       display: grid;

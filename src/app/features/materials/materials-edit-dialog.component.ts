@@ -1,5 +1,5 @@
 import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
-import { Component, Inject, OnInit, inject } from '@angular/core';
+import { Component, Inject, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toNullableNumber } from '../../core/utils/number-input.util';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -49,19 +49,19 @@ import { MaterialsService } from '../../core/services/materials.service';
               <tbody formArrayName="materials">
                 <tr *ngFor="let item of materials.controls; let i = index" [formGroupName]="i">
                   <td><span class="font-medium">{{ item.get('materialName')?.value }}</span></td>
-                  <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ item.get('perMixStandard')?.value }}</ng-container> {{ unitLabel(item.get('unit')?.value) }}{{ translation.translate('materials.unit.perMix') }}</td>
+                  <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ item.get('perMixStandard')?.value }}</ng-container> {{ unitLabel($safeNavigationMigration(item.get('unit')?.value)) }}{{ translation.translate('materials.unit.perMix') }}</td>
                   <td>
                     <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onActualChange(i)" min="0"
                            [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched">
                   </td>
-                  <td><span class="font-bold">{{ item.get('actualQuantity')?.value }} {{ unitLabel(item.get('unit')?.value) }}</span></td>
+                  <td><span class="font-bold">{{ item.get('actualQuantity')?.value }} {{ unitLabel($safeNavigationMigration(item.get('unit')?.value)) }}</span></td>
                   <td>
-                    <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(item.get('variance')?.value)">
+                    <span *ngIf="presentation.standardConfigured(item.value); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass($safeNavigationMigration(item.get('variance')?.value))">
                       {{ (item.get('variance')?.value > 0 ? '+' : '') + (item.get('variance')?.value ?? 0) }}
                     </span>
                   </td>
                   <td>
-                    <span *ngIf="item.get('dimensionOk')?.value">{{ item.get('totalCost')?.value | number:'1.2-2' }}</span>
+                    <span *ngIf="item.get('dimensionOk')?.value">{{ $safeNavigationMigration(item.get('totalCost')?.value) | number:'1.2-2' }}</span>
                     <span *ngIf="!item.get('dimensionOk')?.value" class="text-muted">{{ translation.translate('materials.cost.na') }}</span>
                   </td>
                 </tr>
@@ -82,6 +82,7 @@ import { MaterialsService } from '../../core/services/materials.service';
       </mat-dialog-actions>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .info-banner {
       background: var(--info-light);

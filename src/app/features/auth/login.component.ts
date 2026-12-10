@@ -6,7 +6,7 @@ import { authErrorKey } from '../../core/i18n/auth-error-keys';
 // container whose dir follows the UI language (RTL in Arabic).
 // Directional CSS is scoped to `.tpms-dir[dir="rtl"]`.
 // ============================================================
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -154,6 +154,7 @@ import { LanguageSwitcherComponent } from '../../shared/components/language-swit
       </div>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./login.component.scss']
 })
 export class LoginComponent {

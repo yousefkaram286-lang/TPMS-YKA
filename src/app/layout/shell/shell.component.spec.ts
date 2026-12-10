@@ -8,7 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 // may render RTL when Arabic is active; everything else stays
 // LTR so untranslated modules keep their English layout.
 // ============================================================
-import { Component } from '@angular/core';
+import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { Router } from '@angular/router';
@@ -18,7 +18,8 @@ import { ShellComponent } from './shell.component';
 import { TranslationService } from '../../core/services/translation.service';
 import { LANGUAGE_STORAGE_KEY } from '../../core/i18n';
 
-@Component({ selector: 'app-host-cmp', standalone: true, template: `` })
+@Component({ selector: 'app-host-cmp', standalone: true, changeDetection: ChangeDetectionStrategy.Eager,
+ template: `` })
 class HostCmp {}
 
 describe('ShellComponent content direction', () => {

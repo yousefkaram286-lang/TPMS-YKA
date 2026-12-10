@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — Header Component
 // ============================================================
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -95,6 +95,7 @@ import { TranslationService } from '../../core/services/translation.service';
       </div>
     </header>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./header.component.scss']
 })
 export class HeaderComponent {

@@ -7,7 +7,7 @@ import { TranslationService } from '../../core/services/translation.service';
 // ------------------------------------------------------------
 // Translated auth page: direction follows the active UI language.
 // ============================================================
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -220,6 +220,7 @@ type Step = 'email' | 'reset' | 'success';
     </div>
   `,
     styleUrls: ['../auth/login.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .fp-back {
       margin-bottom: var(--space-6);

@@ -2,7 +2,8 @@ import { DashboardFilterStateService } from '../../core/services/dashboard-filte
 import { Dir } from '@angular/cdk/bidi';
 import {
   Component, OnInit, OnDestroy, AfterViewInit,
-  ViewChild, ElementRef, ChangeDetectorRef, inject, effect
+  ViewChild, ElementRef, ChangeDetectorRef, inject, effect,
+  ChangeDetectionStrategy
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -117,6 +118,7 @@ import { Component as NgComponent } from '@angular/core';
         </div>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .report-dialog {
       width: 480px;
@@ -809,6 +811,7 @@ export class ReportDialogComponent {
       </div><!-- /dashboard-content -->
     </div><!-- /dashboard-container -->
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .dashboard-container {
       max-width: 1280px;
