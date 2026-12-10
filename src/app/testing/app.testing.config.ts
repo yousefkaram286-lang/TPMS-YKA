@@ -29,7 +29,7 @@ export function testingAppConfig(): ApplicationConfig {
       { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
       { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },
       { provide: AuthService, useValue: auth },
-      { provide: SupabaseService, useValue: { client: new ReadOnlyFixtureClient(syntheticTables(scenario), delay, scenario === 'error' ? 'material_records' : '', params.get('writable') === '1') } }
+      { provide: SupabaseService, useValue: { client: new ReadOnlyFixtureClient(syntheticTables(scenario), delay, params.get('fail') ?? (scenario === 'error' ? 'material_records' : ''), params.get('writable') === '1') } }
     ]
   };
 }

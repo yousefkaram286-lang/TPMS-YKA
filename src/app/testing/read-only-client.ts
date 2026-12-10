@@ -31,6 +31,25 @@ export class ReadOnlyFixtureClient {
   rpc(): never { throw new Error('RPC is disabled in the isolated test application.'); }
 }
 
+/**
+ * A write result that is both awaitable and chainable: the application calls
+ * .insert(row).select().single(), so the returned object has to answer select,
+ * single, maybeSingle, eq, order and limit as well as being a promise.
+ */
+function chain(promise: Promise<any>): any {
+  const wrap = {
+    select: () => wrap,
+    eq: () => wrap,
+    order: () => wrap,
+    limit: () => wrap,
+    single: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
+    maybeSingle: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
+    then: (resolve: any, reject: any) => promise.then(resolve, reject),
+    catch: (reject: any) => promise.catch(reject)
+  };
+  return wrap;
+}
+
 class FixtureQuery {
   private rows: any[];
   private applied: Record<string, unknown> = {};
@@ -48,10 +67,10 @@ class FixtureQuery {
   is(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
   single(): Promise<any> { return this.resolve(true); }
   maybeSingle(): Promise<any> { return this.resolve(true); }
-  insert(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('insert', payload); }
-  update(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('update', payload); }
-  upsert(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('upsert', payload); }
-  delete(): Promise<any> { this.refuseIfReadOnly(); return this.write('delete', null); }
+  insert(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('insert', payload)); }
+  update(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('update', payload)); }
+  upsert(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('upsert', payload)); }
+  delete(): any { this.refuseIfReadOnly(); return chain(this.write('delete', null)); }
   /** Read-only refusal is thrown synchronously, so a caller cannot mistake a rejection for a no-op. */
   private refuseIfReadOnly(): void { if (!this.writable) throw new Error('Fixture client is read-only.'); }
   then(resolve: (value: any) => void, reject: (error: unknown) => void): Promise<void> {
