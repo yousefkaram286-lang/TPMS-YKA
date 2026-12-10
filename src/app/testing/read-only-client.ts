@@ -1,30 +1,86 @@
-/** Synthetic-only query client: no network transport and no mutable data API. */
+/**
+ * Synthetic-only query client: no network transport.
+ *
+ * Read-only by default. With `writable` the same client accepts insert, update,
+ * upsert and delete against its in-memory tables, so a browser run-through can
+ * exercise a real save, a real edit and a real delete guard without a database.
+ * Nothing persists past a page reload unless the flow reloads and re-reads the
+ * same in-memory store, which is why the writable store lives on window for the
+ * lifetime of the page only.
+ */
 export class ReadOnlyFixtureClient {
-  constructor(private tables: Record<string, any[]>, private delayMs = 0, private failedTable = '') {}
+  private tables: Record<string, any[]>;
+  constructor(tables: Record<string, any[]>, private delayMs = 0, private failedTable = '', private writable = false) {
+    // A writable store survives a page reload in sessionStorage, so a run-through
+    // can prove the app reads a saved record back from its backend after reload.
+    // It is still synthetic: nothing leaves the browser tab.
+    const key = 'tpms.fixture.store';
+    if (writable && typeof sessionStorage !== 'undefined' && sessionStorage.getItem(key)) {
+      this.tables = JSON.parse(sessionStorage.getItem(key)!);
+    } else {
+      this.tables = tables;
+      if (writable && typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, JSON.stringify(tables));
+    }
+  }
+  private persist(): void {
+    if (this.writable && typeof sessionStorage !== 'undefined') sessionStorage.setItem('tpms.fixture.store', JSON.stringify(this.tables));
+  }
   from(table: string): FixtureQuery {
-    return new FixtureQuery(this.tables[table] ?? [], this.delayMs, table === this.failedTable);
+    return new FixtureQuery(this.tables, table, this.delayMs, table === this.failedTable, this.writable, () => this.persist());
   }
   rpc(): never { throw new Error('RPC is disabled in the isolated test application.'); }
 }
 
 class FixtureQuery {
   private rows: any[];
-  constructor(rows: any[], private delayMs: number, private failed: boolean) {
-    this.rows = structuredClone(rows);
+  private applied: Record<string, unknown> = {};
+  private limitCount: number | null = null;
+  constructor(private tables: Record<string, any[]>, private table: string, private delayMs: number, private failed: boolean, private writable: boolean, private persist: () => void = () => undefined) {
+    this.rows = structuredClone(tables[table] ?? []);
   }
   select(): this { return this; }
   order(column: string, options?: { ascending?: boolean }): this {
     this.rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (options?.ascending === false ? -1 : 1));
     return this;
   }
-  eq(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
+  limit(count: number): this { this.limitCount = count; this.rows = this.rows.slice(0, count); return this; }
+  eq(column: string, value: unknown): this { this.applied[column] = value; this.rows = this.rows.filter(row => row[column] === value); return this; }
+  is(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
   single(): Promise<any> { return this.resolve(true); }
-  insert(): never { throw new Error('Fixture client is read-only.'); }
-  update(): never { throw new Error('Fixture client is read-only.'); }
-  upsert(): never { throw new Error('Fixture client is read-only.'); }
-  delete(): never { throw new Error('Fixture client is read-only.'); }
+  maybeSingle(): Promise<any> { return this.resolve(true); }
+  insert(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('insert', payload); }
+  update(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('update', payload); }
+  upsert(payload: any): Promise<any> { this.refuseIfReadOnly(); return this.write('upsert', payload); }
+  delete(): Promise<any> { this.refuseIfReadOnly(); return this.write('delete', null); }
+  /** Read-only refusal is thrown synchronously, so a caller cannot mistake a rejection for a no-op. */
+  private refuseIfReadOnly(): void { if (!this.writable) throw new Error('Fixture client is read-only.'); }
   then(resolve: (value: any) => void, reject: (error: unknown) => void): Promise<void> {
     return this.resolve().then(resolve, reject);
+  }
+  private store(): any[] { return (this.tables[this.table] ??= []); }
+  private async write(kind: 'insert' | 'update' | 'upsert' | 'delete', payload: any): Promise<any> {
+    if (this.delayMs) await new Promise(resolve => setTimeout(resolve, this.delayMs));
+    if (this.failed) return { data: null, error: { message: 'Synthetic permission failure', code: '42501' } };
+    const store = this.store();
+    const rows = Array.isArray(payload) ? payload : payload ? [payload] : [];
+    if (kind === 'insert' || kind === 'upsert') {
+      for (const row of rows) store.push(structuredClone(row));
+      this.persist();
+      return { data: structuredClone(rows), error: null };
+    }
+    const matches = (row: any) => Object.entries(this.applied).every(([column, value]) => row[column] === value);
+    if (kind === 'update') {
+      const updated: any[] = [];
+      for (const row of store) if (matches(row)) { Object.assign(row, structuredClone(payload)); updated.push(structuredClone(row)); }
+      this.persist();
+      return { data: updated, error: null };
+    }
+    const kept = store.filter(row => !matches(row));
+    const removed = store.length - kept.length;
+    store.length = 0;
+    store.push(...kept);
+    this.persist();
+    return { data: null, error: null, count: removed };
   }
   private async resolve(single = false): Promise<any> {
     if (this.delayMs) await new Promise(resolve => setTimeout(resolve, this.delayMs));

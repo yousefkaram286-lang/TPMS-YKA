@@ -14,8 +14,14 @@ describe('isolated in-memory application data', () => {
  it('rejects every mutation and RPC', () => {
   const client = new ReadOnlyFixtureClient(syntheticTables('configured'));
   const query = client.from('productions');
+  const calls: Record<string, () => Promise<any>> = {
+   insert: () => query.insert({ id: 'x' }),
+   update: () => query.update({ presses: 1 }),
+   upsert: () => query.upsert({ id: 'x' }),
+   delete: () => query.delete()
+  };
   for (const operation of ['insert','update','upsert','delete'] as const) {
-   expect(() => query[operation]()).toThrowError(/read-only/);
+   expect(() => calls[operation]()).toThrowError(/read-only/);
   }
   expect(() => client.rpc()).toThrowError(/disabled/);
  });

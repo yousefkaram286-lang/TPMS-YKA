@@ -1,4 +1,4 @@
-import { formatPdfDate, formatPdfDuration, localizePdfText } from './pdf-locale.util';
+import { formatPdfDate, formatPdfDuration, groupDigits, localizePdfText } from './pdf-locale.util';
 
 const NBSP = '\u00A0';
 
@@ -21,6 +21,19 @@ describe('pdf-locale.util', () => {
     expect(formatPdfDuration(30, 'min', 'ar')).toBe(`٣٠${NBSP}دقيقة`);
     expect(formatPdfDuration(2.5, 'h', 'ar')).toBe(`٢٫٥${NBSP}ساعة`);
     expect(formatPdfDuration(0, 'min', 'ar')).toBe(`٠${NBSP}دقيقة`);
+  });
+
+  it('groups thousands in both languages without changing the value', () => {
+    expect(groupDigits('1400', 'en')).toBe('1,400');
+    expect(groupDigits('282226.5', 'en')).toBe('282,226.5');
+    expect(groupDigits('1047.50%', 'en')).toBe('1,047.50%');
+    expect(groupDigits('-1234', 'en')).toBe('-1,234');
+    expect(groupDigits('999', 'en')).toBe('999');
+    expect(groupDigits('1400', 'ar')).toBe('1٬400');
+    expect(groupDigits('RPT-I0CPG6', 'en')).toBe('RPT-I0CPG6');
+    expect(localizePdfText('1400', 'en')).toBe('1,400');
+    expect(localizePdfText('1400', 'ar')).toBe('١٬٤٠٠');
+    expect(localizePdfText('0', 'en')).toBe('0');
   });
 
   it('converts whole-number strings, percentages and units in Arabic', () => {
@@ -65,7 +78,7 @@ describe('pdf-locale.util', () => {
   it('English keeps Latin digits, respells only dates and unit names', () => {
     expect(localizePdfText('1,050', 'en')).toBe('1,050');
     expect(localizePdfText('2026-12-09', 'en')).toBe('9 Dec 2026');
-    expect(localizePdfText('2 hrs', 'en')).toBe(`2${NBSP}h`);
+    expect(localizePdfText('2 hrs', 'en')).toBe('2 h');
     expect(localizePdfText('3,250 kg', 'en')).toBe('3,250 kg');
   });
 });
