@@ -10,6 +10,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 import { UserManagementService } from '../../core/services/user-management.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslationService } from '../../core/services/translation.service';
+import { PermissionService } from '../../core/permissions/permission.service';
 import { User } from '../../core/models/user.model';
 
 @Component({
@@ -23,6 +24,9 @@ export class UserManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
   private userSvc = inject(UserManagementService);
   private auth = inject(AuthService);
+  private permissions = inject(PermissionService);
+  /** The Users screen follows the same matrix as every other screen. */
+  readonly rights = this.permissions.rights('users');
   readonly translation = inject(TranslationService);
 
   readonly currentUser = this.auth.currentUser;
