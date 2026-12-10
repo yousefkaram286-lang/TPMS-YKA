@@ -323,7 +323,7 @@ export const AR: TranslationCatalog = {
 
   'production.form.section.output': 'ب. ناتج الإنتاج',
   'production.form.product': 'المنتج',
-  'production.form.product.placeholder': '[ اختر المنتج ▼ ]',
+  'production.form.product.placeholder': 'اختر المنتج',
   'production.form.piecesPerPress': 'القطع / الكبسة',
   'production.form.piecesPerPress.notConfigured': 'عدد القطع لكل كبسة غير مضبوط في بيانات المنتج الرئيسية',
   'production.form.presses': 'الكبسات',

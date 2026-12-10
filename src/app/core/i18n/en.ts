@@ -326,7 +326,7 @@ export const EN: TranslationCatalog = {
 
   'production.form.section.output': 'B. Production Output',
   'production.form.product': 'Product',
-  'production.form.product.placeholder': '[ Select Product ▼ ]',
+  'production.form.product.placeholder': 'Select Product',
   'production.form.piecesPerPress': 'Pieces/Press',
   'production.form.piecesPerPress.notConfigured': 'Pieces/Press not set in Product master data',
   'production.form.presses': 'Presses',

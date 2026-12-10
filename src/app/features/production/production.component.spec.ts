@@ -127,6 +127,17 @@ describe('ProductionComponent i18n', () => {
     comp.downtimeEvents.at(0).patchValue({ durationMinutes: 30, reason: 'Power cut' });
   }
 
+  it('labels the product picker the way the other pickers are labelled', () => {
+    // The option used to read "[ Select Product ▼ ]", which looks like raw HTML
+    // beside "Select Line" and "Select Shift".
+    for (const catalog of [EN, AR]) {
+      const product = catalog['production.form.product.placeholder'];
+      expect(product).toBeTruthy();
+      expect(product).not.toContain('[');
+      expect(product).not.toContain('▼');
+    }
+  });
+
   it('refuses to save a downtime duration with no reason', async () => {
     const sessions = TestBed.inject(ProductionSessionService);
     const createSpy = spyOn(sessions, 'create').and.callThrough();
