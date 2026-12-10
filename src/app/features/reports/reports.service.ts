@@ -6,6 +6,7 @@
 // ============================================================
 
 import { Injectable, inject } from '@angular/core';
+import { DashboardRange } from '../../core/models/dashboard-range';
 import { Observable, forkJoin, map } from 'rxjs';
 import { ProductionService } from '../../core/services/production.service';
 import { ProductionSessionService } from '../../core/services/production-session.service';
@@ -48,14 +49,22 @@ export class ReportsService {
   private productService = inject(ProductService);
   private unitCostService = inject(UnitCostService);
 
-  /** Everything the reports need, in one shot. */
-  loadSource(): Observable<ReportSourceData> {
+  /**
+   * Everything the reports need, for ONE period.
+   *
+   * The five period tables are filtered in the database and read in pages, so a
+   * report no longer pulls the factory's whole history to print one month of it,
+   * and a capped response cannot quietly shorten the totals. The report's own
+   * range filter is unchanged and still applied to these rows, so every figure is
+   * computed from the same rows by the same code as before.
+   */
+  loadSource(range?: DashboardRange): Observable<ReportSourceData> {
     return forkJoin({
-      productions: this.productionService.getAll(),
-      sessions: this.sessionService.getAll(),
-      materials: this.materialsService.getAll(),
-      tests: this.qualityService.getAll(),
-      releases: this.releaseService.getAll(),
+      productions: this.productionService.getAll(range),
+      sessions: this.sessionService.getAll(range),
+      materials: this.materialsService.getAll(range),
+      tests: this.qualityService.getAll(range),
+      releases: this.releaseService.getAll(range),
       lines: this.lineService.getAll(),
       products: this.productService.getAll(),
       costs: this.unitCostService.getAll(),
@@ -63,7 +72,8 @@ export class ReportsService {
   }
 
   build(kind: ReportKind, filters: ReportFilters): Observable<ReportResult> {
-    return this.loadSource().pipe(map((data) => buildReport(kind, filters, data)));
+    const range: DashboardRange = { startDate: filters.from, endDate: filters.to };
+    return this.loadSource(range).pipe(map((data) => buildReport(kind, filters, data)));
   }
 }
 

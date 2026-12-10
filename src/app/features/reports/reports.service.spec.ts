@@ -1,4 +1,14 @@
-import { buildReport, ReportSourceData } from './reports.service';
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { ReportsService, buildReport, ReportSourceData } from './reports.service';
+import { ProductionService } from '../../core/services/production.service';
+import { ProductionSessionService } from '../../core/services/production-session.service';
+import { MaterialsService } from '../../core/services/materials.service';
+import { QualityService } from '../../core/services/quality.service';
+import { OutputReleaseService } from '../../core/services/output-release.service';
+import { LineService } from '../../core/services/line.service';
+import { ProductService } from '../../core/services/product.service';
+import { UnitCostService } from '../../core/services/unit-cost.service';
 import { ReportFilters } from './reports.model';
 import { Production } from '../../core/models/production.model';
 import { MaterialRecord } from '../../core/models/material-record.model';
@@ -94,5 +104,49 @@ describe('buildReport', () => {
     expect(row.cells['available']).toBe(390);
     expect(row.cells['actual']).toBe(300);
     expect(row.cells['efficiency']).toBe('76.92%');
+  });
+});
+
+describe('ReportsService period read', () => {
+  function periodService(seen: any[][]): { getAll: (...args: any[]) => any } {
+    return {
+      getAll: (...args: any[]) => {
+        seen.push(args);
+        return of([]);
+      },
+    };
+  }
+
+  it('asks the five period tables for the report period only', () => {
+    const seen: any[][] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        ReportsService,
+        { provide: ProductionService, useValue: periodService(seen) },
+        { provide: ProductionSessionService, useValue: periodService(seen) },
+        { provide: MaterialsService, useValue: periodService(seen) },
+        { provide: QualityService, useValue: periodService(seen) },
+        { provide: OutputReleaseService, useValue: periodService(seen) },
+        { provide: LineService, useValue: { getAll: () => of([]) } },
+        { provide: ProductService, useValue: { getAll: () => of([]) } },
+        { provide: UnitCostService, useValue: { getAll: () => of([]) } },
+      ],
+    });
+    const service = TestBed.inject(ReportsService);
+    service.build('production', filters).subscribe();
+    expect(seen.length).toBe(5);
+    for (const call of seen) {
+      expect(call).toEqual([{ startDate: '2026-01-01', endDate: '2026-01-31' }]);
+    }
+  });
+
+  it('computes the same figures whether the period rows arrive pre-filtered or not', () => {
+    const inside = production({ produced: 100 });
+    const outside = production({ id: 'p2', date: '2026-02-02', produced: 50 });
+    const full = buildReport('production', filters, source({ productions: [inside, outside] }));
+    const preFiltered = buildReport('production', filters, source({ productions: [inside] }));
+    expect(preFiltered.kpis).toEqual(full.kpis);
+    expect(preFiltered.rows).toEqual(full.rows);
+    expect(preFiltered.empty).toBe(full.empty);
   });
 });
