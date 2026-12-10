@@ -10,7 +10,10 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { MaterialDialogComponent } from './material-dialog.component';
+import { forkJoin } from 'rxjs';
 import { MaterialService } from '../../../core/services/material.service';
+import { RecipeService } from '../../../core/services/recipe.service';
+import { MaterialsService } from '../../../core/services/materials.service';
 import { Material } from '../../../core/models/material.model';
 import { TranslationService } from '../../../core/services/translation.service';
 
@@ -172,6 +175,8 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 })
 export class MaterialsSettingsComponent implements OnInit {
   private materialService = inject(MaterialService);
+  private recipeService = inject(RecipeService);
+  private materialsRecords = inject(MaterialsService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
@@ -264,7 +269,74 @@ export class MaterialsSettingsComponent implements OnInit {
     });
   }
 
+  /**
+   * Deletes a material, unless stored records still point at it.
+   *
+   * A material is referenced by recipes (the standard) and by material
+   * records (what was actually consumed). Hard-deleting it would leave those
+   * rows pointing at nothing, so a referenced material is deactivated instead:
+   * it disappears from new entries and every historical record stays readable.
+   */
   deleteMaterial(material: Material): void {
+    forkJoin({
+      recipes: this.recipeService.getAll(),
+      records: this.materialsRecords.getAll(),
+    }).subscribe({
+      next: ({ recipes, records }) => {
+        const usedInRecipes = recipes.some(r => (r.items || []).some(i => i.materialId === material.id));
+        const usedInRecords = records.some(r => (r.materials || []).some(i => i.materialId === material.id));
+        if (usedInRecipes || usedInRecords) {
+          this.offerDeactivate(material, usedInRecords);
+        } else {
+          this.confirmDelete(material);
+        }
+      },
+      error: (err) => {
+        // Cannot prove it is unused, so do not destroy it.
+        console.error('[MaterialsSettings] Reference check failed:', err);
+        this.snackBar.open(
+          this.translation.translate('settings.materials.snackbar.referenceCheckFailed'),
+          this.translation.translate('common.close'), { duration: 5000 }
+        );
+      },
+    });
+  }
+
+  private offerDeactivate(material: Material, usedInRecords: boolean): void {
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: this.translation.translate('settings.materials.delete.referencedTitle'),
+        message: this.translation.translate(
+          usedInRecords
+            ? 'settings.materials.delete.referencedByRecords'
+            : 'settings.materials.delete.referencedByRecipes',
+          { name: material.name }
+        ),
+        confirmText: this.translation.translate('settings.materials.delete.deactivate'),
+        cancelText: this.translation.translate('common.cancel'),
+        variant: 'warning'
+      }
+    }).afterClosed().subscribe(confirm => {
+      if (confirm) {
+        const deactivated: Material = { ...material, active: false, updatedAt: new Date().toISOString() };
+        this.materialService.update(deactivated).subscribe({
+          next: () => {
+            this.snackBar.open(this.translation.translate('settings.materials.snackbar.deactivated'), this.translation.translate('common.close'), { duration: 3000 });
+            this.loadMaterials();
+          },
+          error: (err) => {
+            console.error('[MaterialsSettings] Deactivate failed:', err);
+            this.snackBar.open(
+              err?.message || this.translation.translate('settings.materials.snackbar.deleteError'),
+              this.translation.translate('common.close'), { duration: 5000 }
+            );
+          }
+        });
+      }
+    });
+  }
+
+  private confirmDelete(material: Material): void {
     this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: this.translation.translate('settings.materials.delete.title'),
