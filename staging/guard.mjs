@@ -13,7 +13,7 @@
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -58,8 +58,11 @@ export function stagingRefusal(url, key) {
   return null;
 }
 
-const args = process.argv.slice(2);
-if (args[0] === '--selftest') {
+// Only act as a CLI when run directly; importing this module (bootstrap.mjs does)
+// must not execute a check or exit the process.
+const invokedDirectly = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+const args = invokedDirectly ? process.argv.slice(2) : [];
+if (invokedDirectly && args[0] === '--selftest') {
   const cases = [
     ['production URL', 'https://' + PRODUCTION_REF + '.supabase.co', true],
     ['production URL with path', 'https://' + PRODUCTION_REF + '.supabase.co/rest/v1/', true],
@@ -87,6 +90,8 @@ if (args[0] === '--selftest') {
   process.exit(bad ? 1 : 0);
 }
 
+if (!invokedDirectly) { /* imported as a module */ }
+else {
 const i = args.indexOf('--url');
 const url = i >= 0 ? args[i + 1] : process.env.TPMS_STAGING_URL;
 const j = args.indexOf('--key');
@@ -94,3 +99,4 @@ const key = j >= 0 ? args[j + 1] : process.env.TPMS_STAGING_PUBLISHABLE_KEY;
 const refusal = stagingRefusal(url, key);
 if (refusal) { console.error('REFUSED: ' + refusal); process.exit(1); }
 console.log('OK: ' + url + ' is not the production project (' + PRODUCTION_REF + ')');
+}

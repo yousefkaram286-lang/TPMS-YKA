@@ -95,6 +95,51 @@ an empty project must therefore either push them one at a time in that order, or
 the order must be encoded in a config the CLI reads. This belongs in Deferred
 Migrations and Deployment Requirements.
 
+## Bootstrap script (the supported way to build a new database)
+
+```
+node staging/bootstrap.mjs --dry-run --project-url https://<staging-ref>.supabase.co   # prints the order, touches nothing
+TPMS_STAGING_CONFIRMED=yes node staging/bootstrap.mjs \
+  --project-url https://<staging-ref>.supabase.co \
+  --db-url "postgresql://postgres:<pw>@db.<staging-ref>.supabase.co:5432/postgres"
+```
+
+It refuses to run unless all of these hold: the target is not the production
+project ref, the URL is https, the key is not a service-role/secret key, and
+`TPMS_STAGING_CONFIRMED=yes` was set deliberately. It then:
+
+- applies `staging/migration-order.txt` in that order (not filename order);
+- stops at the first error and reports which file failed;
+- skips any file whose version is already in `supabase_migrations.schema_migrations`,
+  so a re-run cannot apply it twice;
+- records each applied file in `supabase_migrations.schema_migrations` with the
+  version and name the Supabase CLI uses;
+- verifies afterwards: 15 public tables, RLS on all of them, 35 policies, and the
+  auth trigger present, and exits non-zero if any of that is off.
+
+`--with-shims` applies the local auth shim first. It is refused unless the target
+has no `auth` schema at all (i.e. it is a plain Postgres, not Supabase), so it
+cannot silently run on a hosted project.
+
+Tested on 2026-12-10 against a persistent in-process Postgres: first run applied
+all seven files and verified (tables 15/15, policies 35/35, history 7/7); the
+second run against the same database skipped all seven and still verified.
+
+### Migration-history trap (second one)
+
+The Supabase CLI keys `supabase_migrations.schema_migrations` on the timestamp
+prefix, and **three TPMS migrations share the prefix `20260902`**
+(`base_schema`, `line_products`, `downtime_events`). Keyed on the prefix alone,
+two of them would be recorded as applied when they were not, or lost. The
+bootstrap therefore records a shared timestamp as `<timestamp>_<name>` and warns.
+Consequence: **a project built with this script cannot then use `supabase db
+push` blindly** — the CLI compares bare timestamps. Either deploy with this
+script, or re-stamp the three files with distinct timestamps in a deliberate,
+documented migration (not a rename of history).
+
+`20261210_material_records_total_cost_nullable.sql` has no `BEGIN`/`COMMIT`, so
+it cannot roll back as a unit; the bootstrap warns about it and applies it as-is.
+
 ## Connection guard
 
 `staging/guard.mjs` refuses the production project ref (`ncjdluhagxordnxroofg`,
