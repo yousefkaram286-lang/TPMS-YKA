@@ -264,3 +264,15 @@
   padding-right: 14px;
   padding-left: 36px;
 }
+
+// ── Scrollable table containers ─────────────────────────────────────────────
+// .table-responsive is used across the feature screens, but nothing ever gave
+// it an overflow rule, so a table wider than its card was clipped at the card
+// edge instead of scrolling. At 768 the materials table loses its last column
+// that way.
+.table-responsive {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}

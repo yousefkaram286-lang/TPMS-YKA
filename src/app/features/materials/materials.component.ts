@@ -459,6 +459,19 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
       tr:hover td { background: var(--surface-alt); }
     }
 
+    // Narrow screens: tighten the nine-column entry table so it needs less
+    // horizontal scrolling, and keep the input usable with a thumb.
+    @media (max-width: 900px) {
+      .materials-input-table {
+        font-size: var(--text-xs);
+
+        th { padding: var(--space-2) var(--space-2); }
+        td { padding: var(--space-2) var(--space-2); }
+
+        .actual-input { min-width: 64px; }
+      }
+    }
+
     .actual-input {
       width: 100px;
       padding: 6px var(--space-2);
