@@ -315,7 +315,8 @@ import { TranslationService } from '../../../core/services/translation.service';
       flex-direction: row-reverse;
     }
     .tpms-dir[dir="rtl"] .section-actions {
-      flex-direction: row-reverse;
+      flex-direction: row;
+      justify-content: flex-start;
     }
     .tpms-dir[dir="rtl"] .search-bar input {
       text-align: right;
