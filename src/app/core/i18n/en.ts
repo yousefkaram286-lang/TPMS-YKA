@@ -20,6 +20,9 @@ export const EN: TranslationCatalog = {
   'common.active': 'Active',
   'common.inactive': 'Inactive',
   'common.loading': 'Loading...',
+  'common.retry': 'Try again',
+  'common.loadFailed.title': 'This list could not be loaded',
+  'common.loadFailed.body': 'The data did not arrive, so nothing here is shown. Nothing has been changed. Try again.',
 
   // ── App / Shell ────────────────────────────────────────
   'app.name': 'TPMS',
