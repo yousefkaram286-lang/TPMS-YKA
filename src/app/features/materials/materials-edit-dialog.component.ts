@@ -8,6 +8,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { TranslationService } from '../../core/services/translation.service';
 import { MaterialRecord, MaterialTransactionItem } from '../../core/models/material-record.model';
 import { MaterialsService } from '../../core/services/materials.service';
+import { safeCall } from '../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-materials-edit-dialog',
@@ -255,7 +256,7 @@ export class MaterialsEditDialogComponent implements OnInit {
       updatedAt: new Date().toISOString()
     };
 
-    this.materialsService.update(updatedRecord).subscribe(() => {
+    safeCall(() => this.materialsService.update(updatedRecord)).subscribe(() => {
       this.dialogRef.close(true);
     });
   }

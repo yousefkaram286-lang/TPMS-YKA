@@ -238,7 +238,7 @@ export class MaterialsSettingsComponent implements OnInit {
       if (result) {
         if (material) {
           const updated: Material = { ...material, ...result, updatedAt: new Date().toISOString() };
-          this.materialService.update(updated).subscribe({
+          safeCall(() => this.materialService.update(updated)).subscribe({
             next: () => {
               this.snackBar.open(this.translation.translate('settings.materials.snackbar.updated'), this.translation.translate('common.close'), { duration: 3000 });
               this.loadMaterials();
@@ -257,7 +257,7 @@ export class MaterialsSettingsComponent implements OnInit {
             ...result,
             createdAt: new Date().toISOString()
           };
-          this.materialService.create(newMaterial).subscribe({
+          safeCall(() => this.materialService.create(newMaterial)).subscribe({
             next: () => {
               this.snackBar.open(this.translation.translate('settings.materials.snackbar.created'), this.translation.translate('common.close'), { duration: 3000 });
               this.loadMaterials();

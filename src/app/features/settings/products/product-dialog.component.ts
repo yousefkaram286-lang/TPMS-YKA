@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { Product } from '../../../core/models/product.model';
 import { ProductService } from '../../../core/services/product.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-product-dialog',
@@ -451,7 +452,7 @@ export class ProductDialogComponent implements OnInit {
         updatedAt: new Date().toISOString()
       };
 
-      this.productService.update(updatedProduct).subscribe({
+      safeCall(() => this.productService.update(updatedProduct)).subscribe({
         next: () => {
           this.saving = false;
           this.dialogRef.close(true);
@@ -469,7 +470,7 @@ export class ProductDialogComponent implements OnInit {
         createdAt: new Date().toISOString()
       };
 
-      this.productService.create(newProduct).subscribe({
+      safeCall(() => this.productService.create(newProduct)).subscribe({
         next: () => {
           this.saving = false;
           this.dialogRef.close(true);

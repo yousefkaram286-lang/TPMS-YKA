@@ -12,6 +12,7 @@ import { Product } from '../../../core/models/product.model';
 import { Machine } from '../../../core/models/machine.model';
 import { forkJoin } from 'rxjs';
 import { TranslationService } from '../../../core/services/translation.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-product-machine-dialog',
@@ -289,7 +290,7 @@ export class ProductMachineDialogComponent implements OnInit {
         updatedAt: new Date().toISOString()
       };
 
-      this.configService.update(updatedConfig).subscribe({
+      safeCall(() => this.configService.update(updatedConfig)).subscribe({
         next: () => {
           this.saving = false;
           this.dialogRef.close(true);
@@ -307,7 +308,7 @@ export class ProductMachineDialogComponent implements OnInit {
         createdAt: new Date().toISOString()
       };
 
-      this.configService.create(newConfig).subscribe({
+      safeCall(() => this.configService.create(newConfig)).subscribe({
         next: () => {
           this.saving = false;
           this.dialogRef.close(true);
