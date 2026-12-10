@@ -59,7 +59,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
 
           <ng-container matColumnDef="actualPerMix">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.actualPerMix') }} </th>
-            <td mat-cell *matCellDef="let element"> <span class="font-medium">{{element.perMixActual}} {{ unitLabel(element.unit) }}{{ translation.translate('materials.unit.perMix') }}</span> </td>
+            <td mat-cell *matCellDef="let element"> <span class="font-medium">{{ formatQty(element.perMixActual) }} {{ unitLabel(element.unit) }}{{ translation.translate('materials.unit.perMix') }}</span> </td>
           </ng-container>
 
           <ng-container matColumnDef="theoretical">
@@ -70,7 +70,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
           <ng-container matColumnDef="actual">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.totalActual') }} </th>
             <td mat-cell *matCellDef="let element">
-              <span class="font-medium text-primary">{{element.actualQuantity}} {{ unitLabel(element.unit) }}</span>
+              <span class="font-medium text-primary">{{ formatQty(element.actualQuantity) }} {{ unitLabel(element.unit) }}</span>
             </td>
           </ng-container>
 
@@ -78,7 +78,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.variance') }} </th>
             <td mat-cell *matCellDef="let element">
               <span *ngIf="presentation.standardConfigured(element); else notConfigured" class="variance-badge" [ngClass]="getVarianceClass(element.variance)">
-                {{ (element.variance > 0 ? '+' : '') + element.variance }} {{ unitLabel(element.unit) }}
+                {{ (element.variance !== null && element.variance > 0 ? '+' : '') + formatQty(element.variance) }} {{ unitLabel(element.unit) }}
               </span>
             </td>
           </ng-container>
@@ -217,7 +217,14 @@ export class MaterialsDetailsDialogComponent {
     this.missingConversion = missing.join(' · ');
   }
 
-  getVarianceClass(variance: number): string {
+  /** Null means the quantity was never entered: show a dash, not a zero. */
+  formatQty(value: number | null | undefined): string {
+    if (value === null || value === undefined || Number.isNaN(value)) return '—';
+    return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  }
+
+  getVarianceClass(variance: number | null): string {
+    if (variance === null || variance === undefined) return 'variance-zero';
     if (variance > 0) return 'variance-positive';
     if (variance < 0) return 'variance-negative';
     return 'variance-zero';

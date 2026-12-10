@@ -263,6 +263,41 @@ describe('MaterialsComponent i18n', () => {
     expect(comp.materialsForm.get('mixCount')?.value).toBe(25);
   });
 
+  it('leaves an unentered quantity empty instead of storing a zero', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+    comp.materialsForm.patchValue({ lineId: 'l1', productId: 'p1', mixCount: 25 });
+    (comp as any).recomputeAll();
+
+    const row = comp.materials.at(0);
+    expect(row.get('perMixActual')?.value).toBeNull();
+    expect(row.get('actualQuantity')?.value).toBeNull();
+    expect(row.get('variance')?.value).toBeNull();
+    expect(row.get('totalCost')?.value).toBeNull();
+    // An empty quantity is a legitimate state and must not block saving.
+    expect(row.get('perMixActual')?.valid).toBeTrue();
+  });
+
+  it('keeps a typed zero distinct from an empty quantity', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+    comp.materialsForm.patchValue({ lineId: 'l1', productId: 'p1', mixCount: 25 });
+    comp.materials.at(0).patchValue({ perMixActual: 0 });
+    (comp as any).recomputeAll();
+
+    const row = comp.materials.at(0);
+    expect(row.get('perMixActual')?.value).toBe(0);
+    expect(row.get('actualQuantity')?.value).toBe(0);
+    expect(row.get('variance')?.value).not.toBeNull();
+  });
+
+  it('prints a dash for an unentered quantity and a zero for a typed zero', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+    expect(comp.formatPerMix(null)).toBe('—');
+    expect(comp.formatPerMix(0)).toBe('0');
+  });
+
   it('keeps the authoritative materials formula unchanged (Daily = perMix × mixCount)', async () => {
     const translation = TestBed.inject(TranslationService);
     const fixture = await createComponent();

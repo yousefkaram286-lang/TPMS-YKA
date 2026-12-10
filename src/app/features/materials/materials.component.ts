@@ -162,7 +162,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                         <span *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('perMixStandard')?.value) }}</span>
                       </td>
                       <td>
-                        <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onPerMixChange(i)" [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched" min="0" placeholder="0">
+                        <input type="number" formControlName="perMixActual" class="form-control actual-input" (input)="onPerMixChange(i)" [class.is-invalid]="item.get('perMixActual')?.invalid && item.get('perMixActual')?.touched" min="0" placeholder="—">
                       </td>
                       <td><ng-container *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix(item.get('theoreticalQuantity')?.value) }}</ng-container></td>
                       <td>
@@ -738,13 +738,15 @@ export class MaterialsComponent implements OnInit {
         materialName: [m.name],
         unit: [m.unit],
         perMixStandard: [0],
-        perMixActual: [null, [Validators.required, Validators.min(0)]],
+        // Empty is a legitimate state: the operator may not have measured this
+        // material yet. It must not block saving and must not read as a zero.
+        perMixActual: [null, [Validators.min(0)]],
         theoreticalQuantity: [0],
-        actualQuantity: [0],
-        variance: [0],
+        actualQuantity: [null],
+        variance: [null],
         dimensionOk: [false],
         unitCost: [0],
-        totalCost: [0]
+        totalCost: [null]
       }));
     });
   }
