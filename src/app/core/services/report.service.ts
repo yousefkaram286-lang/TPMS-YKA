@@ -427,9 +427,90 @@ export class ReportService {
     this.arabicWidths = arabic?.columnStyles ?? {};
     this.arabicHeaderFontSize = arabic?.headerFontSize ?? 6.2;
     const displayHead = head.map(row => row.map(label => this.translation.t(PDF_LABEL_KEYS[label] ?? label)));
+    // Explicit per-column widths are normalised to the printable width here: the
+    // table layer hands any leftover width back to the columns and then reports
+    // that exactly that leftover could not fit the page, so the sum has to land
+    // on the usable width before the table is drawn.
+    const columnStyles: Record<number, object> = {
+      ...(this.translation.isArabic() ? this.arabicWidths : this.buildColumnStyles(head[0]?.length ?? 0)),
+      ...(columnStylesOverride ?? {})
+    };
+    const displayBody = this.pdfDisplayRows(displayHead, body);
+    const widthKeys = Object.keys(columnStyles).map(Number);
+    const hasExplicitWidths = widthKeys.length > 0
+      && widthKeys.every(key => (columnStyles as any)[key]?.cellWidth != null);
+    if (hasExplicitWidths && !this.translation.isArabic()) {
+      // An English column narrower than its longest header word breaks that
+      // header mid-word ("Standar / d Height"). Widen such a column to the word
+      // it has to hold and take the difference from the columns with the most
+      // slack, so the header reads as words instead of fragments.
+      const headerSize = v.headerFontSize ?? 7.5;
+      const headerPadding = (v.cellPadding ?? 3) * 2;
+      const bodySize = v.fontSize ?? 7.5;
+      const bodyPadding = (v.cellPadding ?? 2.5) * 2;
+      const boldFactor = 1.06;
+      // Words, and dates, are never broken: "2026-08-29" and "Height" stay whole.
+      // The table layer also breaks at a hyphen, so a date counts as one word
+      // here; a long free-text cell is capped so one note cannot own the page.
+      const tokens = (text: unknown): string[] => String(text ?? '').split(/\s+/).filter(Boolean);
+      const FLOOR_CAP = 40;
+      const measure = (text: string, size: number): number =>
+        doc.getStringUnitWidth(text) * size / doc.internal.scaleFactor;
+      const floors = (displayHead[0] ?? []).map((label, column) => {
+        const headWord = tokens(label).reduce((widest, token) => Math.max(widest, measure(token, headerSize)), 0);
+        let floor = headWord * boldFactor + headerPadding + 1;
+        for (const row of displayBody) {
+          const bodyWord = tokens(row[column]).reduce((widest, token) => Math.max(widest, measure(token, bodySize)), 0);
+          floor = Math.max(floor, Math.min(bodyWord, FLOOR_CAP) + bodyPadding + 1);
+        }
+        return floor;
+      });
+      const deficit = widthKeys.reduce((total, key) =>
+        total + Math.max(0, (floors[key] ?? 0) - (columnStyles as any)[key].cellWidth), 0);
+      if (deficit > 0) {
+        const slack = widthKeys
+          .map(key => ({ key, room: (columnStyles as any)[key].cellWidth - (floors[key] ?? 0) }))
+          .filter(item => item.room > 0)
+          .sort((a, b) => b.room - a.room);
+        const totalSlack = slack.reduce((total, item) => total + item.room, 0);
+        for (const key of widthKeys) {
+          const short = Math.max(0, (floors[key] ?? 0) - (columnStyles as any)[key].cellWidth);
+          if (short > 0) {
+            (columnStyles as any)[key] = { ...(columnStyles as any)[key], cellWidth: floors[key] };
+          }
+        }
+        if (totalSlack > 0) {
+          const take = Math.min(deficit, totalSlack);
+          for (const item of slack) {
+            const share = take * (item.room / totalSlack);
+            (columnStyles as any)[item.key] = {
+              ...(columnStyles as any)[item.key],
+              cellWidth: (columnStyles as any)[item.key].cellWidth - share
+            };
+          }
+        }
+      }
+    }
+    if (hasExplicitWidths) {
+      const usable = doc.internal.pageSize.getWidth() - 28;
+      const sum = widthKeys.reduce((total, key) => total + (columnStyles as any)[key].cellWidth, 0);
+      if (sum > 0 && Math.abs(sum - usable) > 0.001) {
+        const factor = usable / sum;
+        for (const key of widthKeys) {
+          (columnStyles as any)[key] = { ...(columnStyles as any)[key], cellWidth: (columnStyles as any)[key].cellWidth * factor };
+        }
+        // Absorb the rounding of the last column so the widths add up to the
+        // usable width exactly; any leftover is what the table layer reports.
+        const last = widthKeys[widthKeys.length - 1];
+        const others = widthKeys
+          .filter(key => key !== last)
+          .reduce((total, key) => total + (columnStyles as any)[key].cellWidth, 0);
+        (columnStyles as any)[last] = { ...(columnStyles as any)[last], cellWidth: usable - others };
+      }
+    }
     this.pdfTable!(doc, {
       head: displayHead,
-      body: this.pdfDisplayRows(displayHead, body),
+      body: displayBody,
       startY,
       margin: { left: 14, right: 14 },
       theme: v.theme ?? 'striped',
@@ -466,9 +547,7 @@ export class ReportService {
       // Arabic wraps inside a word when a column is narrower than the word, which
       // stacks letters vertically. Widths measured from the content keep every
       // header word whole; English keeps its automatic layout.
-      ...(this.translation.isArabic()
-        ? { columnStyles: { ...this.arabicWidths, ...(columnStylesOverride ?? {}) } }
-        : { columnStyles: { ...this.buildColumnStyles(head[0]?.length ?? 0), ...(columnStylesOverride ?? {}) } }),
+      columnStyles,
       ...(avoidRowSplit ? { rowPageBreak: 'avoid' as const } : {}),
       // The page number on the footer is the DOCUMENT page, not the table's own
       // counter: a table that starts on page 2 was being stamped "page 1".
@@ -548,10 +627,10 @@ export class ReportService {
     const widestToken = (text: string, fontSize: number): number =>
       String(text ?? '').split(/\s+/).reduce((widest, token) => Math.max(widest, measure(token, fontSize)), 0);
 
-    // Left + right margin, less a small safety strip: the table layer adds its own
-    // borders on top of the cell widths, and without the strip it warns that a
-    // couple of units could not fit the page.
-    const available = doc.internal.pageSize.getWidth() - 28 - 4;
+    // Left + right margin. The table is drawn with tableWidth 'wrap' (see
+    // drawTable), so these widths are the table's width and nothing is stretched
+    // on top of them; the safety strip only absorbs sub-point rounding.
+    const available = doc.internal.pageSize.getWidth() - 28;
 
     // Floor: the widest word in the header or in any body cell of that column.
     const floor = headers.map((header, column) => {
