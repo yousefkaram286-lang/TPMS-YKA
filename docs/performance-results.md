@@ -128,5 +128,48 @@ and every report formula are unchanged.
 - Medians of three runs, no P95 (three samples do not support one).
 - Only the productions table was measured end to end; the other four period tables
   now use the same code path but were not separately benchmarked.
-- Reports, Production History, Material History, Quality History, Output Release
-  History and Notifications have **not** been changed or re-measured yet.
+- Production History, Material History, Quality History, Output Release History and
+  Notifications are **baselined only** (next section). They are unchanged, and their
+  reads are still whole-table.
+
+## Reports: same harness, report period only (commit 2c21d36)
+
+`staging/perf/reports-bench.mjs`. The five period tables (productions,
+production_sessions, material_records, quality_tests, output_releases) are filled at
+n and n/4 rows respectively, spread over 24 months. "Full read" is what the Reports
+screen did before: `select *` on all five, no filter. "Ranged, paged" is what it does
+now: a 30-day window per table, `order by <date> desc, id asc`, 1000-row pages until a
+short page.
+
+| rows | full read of the five tables | report-period read | speed-up |
+| --- | --- | --- | --- |
+| 50,000 | 1,066 ms | 65 ms | 16.4x |
+| 500,000 | 11,122 ms | 1,702 ms | 6.5x |
+
+Figures are unchanged by design, and a spec proves it: `reports.service.spec.ts` builds
+the same report from the full row set and from the pre-filtered row set and asserts
+identical KPIs, rows and empty flag. A second spec asserts the report's from/to is
+passed to all five period services.
+
+## History screens and Notifications: baseline, not yet changed
+
+`staging/perf/history-bench.mjs`. These five screens read whole tables today: no date
+filter exists on them, and the filter boxes search in the browser. Median of 3 runs,
+in-process.
+
+| screen | tables read | rows at 500k | full read at 500k | at 50k |
+| --- | --- | --- | --- | --- |
+| Production History | productions + production_sessions | 625,001 | 8,704 ms | 839 ms |
+| Material History | material_records | 125,000 | 1,117 ms | 105 ms |
+| Quality History | quality_tests | 125,000 | 1,665 ms | 165 ms |
+| Output Release History | output_releases | 125,000 | 1,095 ms | 89 ms |
+| Notifications | quality_tests + material_records | 250,000 | 2,782 ms | 244 ms |
+
+None of the five computes a total, KPI or report figure from the list it displays.
+Production's produced/presses totals and Materials' cost total read the entry form, not
+the history list. Any pagination added to these screens stays in the component: no
+figure is ever computed from a page.
+
+Making these reads range-scoped needs a date filter on each screen, and the default
+window decides which records the list shows. That is the user's call, not a
+performance decision, so these reads are unchanged pending it.
