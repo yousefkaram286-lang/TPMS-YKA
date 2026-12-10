@@ -5,7 +5,7 @@
 @use 'styles/buttons' as *;
 
 // Material theme configuration (Indigo + Sky)
-$tpms-primary: mat.define-palette((
+$tpms-primary: mat.m2-define-palette((
   50: #EEF2FF,
   100: #E0E7FF,
   200: #C7D2FE,
@@ -37,15 +37,15 @@ $tpms-primary: mat.define-palette((
     A700: #FFFFFF,
   )
 ));
-$tpms-accent: mat.define-palette(mat.$light-blue-palette, 600, 300, 900);
-$tpms-warn: mat.define-palette(mat.$red-palette, 500);
-$tpms-theme: mat.define-light-theme((
+$tpms-accent: mat.m2-define-palette(mat.$m2-light-blue-palette, 600, 300, 900);
+$tpms-warn: mat.m2-define-palette(mat.$m2-red-palette, 500);
+$tpms-theme: mat.m2-define-light-theme((
   color: (
     primary: $tpms-primary,
     accent: $tpms-accent,
     warn: $tpms-warn,
   ),
-  typography: mat.define-typography-config(),
+  typography: mat.m2-define-typography-config(),
   density: -1, // Slightly denser material components
 ));
 
