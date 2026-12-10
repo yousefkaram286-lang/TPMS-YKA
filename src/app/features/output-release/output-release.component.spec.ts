@@ -428,4 +428,21 @@ describe('OutputReleaseComponent i18n', () => {
     // Round-trips through the local-safe parser.
     expect(toLocalCalendarString(parseLocalCalendarDate('2024-01-15')!)).toBe('2024-01-15');
   });
+
+  it('tells the user when a delete is refused instead of only logging it', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance as any;
+    // The component imports MatSnackBarModule and MatDialogModule, so its own
+    // instances are the ones to stub.
+    const snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    comp.snackBar = snackBar;
+    comp.dialog.open = () => ({ afterClosed: () => of(true) });
+    const service = TestBed.inject(OutputReleaseService) as unknown as FakeOutputReleaseService;
+    service.delete = jasmine.createSpy('delete').and.callFake(() => { throw new Error('Fixture client is read-only.'); });
+
+    expect(() => comp.deleteRecord(MANUAL_RECORD)).not.toThrow();
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toBe(EN['common.deleteFailed']);
+  });
 });
