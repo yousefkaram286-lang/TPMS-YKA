@@ -21,7 +21,6 @@ import { MatInputModule } from '@angular/material/input';
 // Shared components
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AppCardComponent } from '../../shared/components/app-card/app-card.component';
-import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 
 // Chart.js
@@ -426,7 +425,6 @@ export class ReportDialogComponent {
         RouterModule,
         PageHeaderComponent,
         AppCardComponent,
-        StatusBadgeComponent,
         EmptyStateComponent,
         MatButtonModule,
         MatIconModule,
