@@ -11,6 +11,7 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { forkJoin } from 'rxjs';
@@ -685,6 +686,7 @@ import { DataErrorComponent } from '../../shared/components/data-error/data-erro
   `]
 })
 export class OutputReleaseComponent implements OnInit {
+  private snackBar = inject(MatSnackBar);
   private fb          = inject(FormBuilder);
   private dialog      = inject(MatDialog);
   private outputSvc   = inject(OutputReleaseService);
@@ -804,6 +806,8 @@ export class OutputReleaseComponent implements OnInit {
           console.error('Error updating output release:', err);
           this.saving = false;
           this.submissionGuard.release();
+          // A failed save must not look like a successful one.
+          this.snackBar.open(this.translation.translate('common.saveFailed'), this.translation.translate('common.close'), { duration: 5000 });
         }
       });
     } else {
@@ -838,6 +842,8 @@ export class OutputReleaseComponent implements OnInit {
           console.error('Error saving output release:', err);
           this.saving = false;
           this.submissionGuard.release();
+          // A failed save must not look like a successful one.
+          this.snackBar.open(this.translation.translate('common.saveFailed'), this.translation.translate('common.close'), { duration: 5000 });
           // pendingSubmissionId is intentionally KEPT → retry reuses the same id
         }
       });

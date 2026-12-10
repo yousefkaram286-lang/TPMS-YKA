@@ -8,6 +8,7 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
@@ -723,6 +724,7 @@ import { DataErrorComponent } from '../../shared/components/data-error/data-erro
   `]
 })
 export class QualityComponent implements OnInit, OnDestroy {
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
   private permissions = inject(PermissionService);
   readonly rights = this.permissions.rights('quality');
@@ -989,6 +991,8 @@ export class QualityComponent implements OnInit, OnDestroy {
         console.error('Error saving quality test:', err);
         this.saving = false;
         this.submissionGuard.release();
+        // A failed save must not look like a successful one.
+        this.snackBar.open(this.translation.translate('common.saveFailed'), this.translation.translate('common.close'), { duration: 5000 });
       }
     });
   }

@@ -9,6 +9,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -677,6 +678,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
 })
 export class MaterialsComponent implements OnInit {
   readonly presentation = MaterialPresentationUtil;
+  private snackBar = inject(MatSnackBar);
 
   readonly translation = inject(TranslationService);
   private permissions = inject(PermissionService);
@@ -1101,6 +1103,8 @@ export class MaterialsComponent implements OnInit {
         this.saving = false;
         this.submissionGuard.release();
         // pendingSubmissionId intentionally KEPT → retry reuses the same id
+        // A failed save must not look like a successful one.
+        this.snackBar.open(this.translation.translate('common.saveFailed'), this.translation.translate('common.close'), { duration: 5000 });
       }
     });
   }

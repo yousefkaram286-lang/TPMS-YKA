@@ -17,6 +17,7 @@ export const AR: TranslationCatalog = {
   'common.active': 'نشط',
   'common.inactive': 'غير نشط',
   'common.loading': 'جارٍ التحميل...',
+  'common.saveFailed': "لم يتم الحفظ. لم يُخزَّن السجل، حاول مرة أخرى.",
   'common.retry': 'إعادة المحاولة',
   'common.loadFailed.title': 'تعذر تحميل هذه القائمة',
   'common.loadFailed.body': 'لم تصل البيانات، لذلك لا يُعرض شيء هنا. لم يتغير أي شيء. حاول مرة أخرى.',

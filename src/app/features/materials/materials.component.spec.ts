@@ -24,6 +24,7 @@ import { UnitCostService } from '../../core/services/unit-cost.service';
 import { MaterialService } from '../../core/services/material.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MaterialConversionUtil, CONFIGURATION_REQUIRED } from '../../core/utils/material-conversion.util';
 import { LANGUAGE_STORAGE_KEY } from '../../core/i18n';
 import { EN } from '../../core/i18n/en';
@@ -40,7 +41,9 @@ class FakeMaterialsService {
   /** Flip to make the next read fail the way a dropped connection does. */
   fail = false;
   getAll = () => this.fail ? throwError(() => new Error('network down')) : of(this.records);
-  createIdempotent = () => of({});
+  /** Flip to make the next save fail the way a refused write does. */
+  saveFail = false;
+  createIdempotent = () => this.saveFail ? throwError(() => new Error('save refused')) : of({});
   update = () => of({});
   delete = () => of({});
   calculateDailyTotal = (perMixActual: number, mixCount: number) => perMixActual * mixCount;
@@ -73,6 +76,7 @@ describe('MaterialsComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, MaterialsComponent],
       providers: [
+        { provide: MatSnackBar, useValue: jasmine.createSpyObj('MatSnackBar', ['open']) },
         { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
           rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: MaterialsService, useClass: FakeMaterialsService },
@@ -128,6 +132,22 @@ describe('MaterialsComponent i18n', () => {
       .map((cell: Element) => cell.textContent?.trim());
     return { records: fixture.componentInstance.filteredHistory, renderedLines };
   }
+
+  it('tells the user when a save is refused instead of failing silently', async () => {
+    const service = TestBed.inject(MaterialsService) as unknown as FakeMaterialsService;
+    service.saveFail = true;
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance;
+
+    populateForm(comp);
+    comp.saveMaterials();
+    fixture.detectChanges();
+
+    const snackBar = TestBed.inject(MatSnackBar) as unknown as jasmine.SpyObj<MatSnackBar>;
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toBe(EN['common.saveFailed']);
+  });
 
   it('says the history read failed instead of showing an empty table, then recovers on retry', async () => {
     const service = TestBed.inject(MaterialsService) as unknown as FakeMaterialsService;
