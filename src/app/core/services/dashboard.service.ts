@@ -254,13 +254,25 @@ export class DashboardService {
 
   // ─── Data Loading ─────────────────────────────────────────────────────────
 
-  loadAll(): Observable<DashboardData> {
+  /**
+   * Loads the data the Dashboard needs for ONE date range.
+   *
+   * The five period tables are filtered in the database (`date between from and
+   * to`), not read whole and filtered in memory: the whole-table read cost 7 s at
+   * 500,000 production rows and grew with the factory's entire history rather than
+   * with the period on screen. The master tables are small and are read whole.
+   *
+   * This changes what crosses the wire, not what is computed: filterData still
+   * applies the same range and every KPI, total and factory rule is calculated
+   * from the same rows by the same code.
+   */
+  loadAll(range?: DateRange): Observable<DashboardData> {
     return forkJoin({
-      productions: this.readResource('productions', this.productionService.getAll()),
-      sessions:    this.readResource('sessions', this.productionSessionService.getAll()),
-      materials:   this.readResource('materials', this.materialsService.getAll()),
-      qualityTests: this.readResource('qualityTests', this.qualityService.getAll()),
-      releases:    this.readResource('releases', this.outputReleaseService.getAll()),
+      productions: this.readResource('productions', this.productionService.getAll(range)),
+      sessions:    this.readResource('sessions', this.productionSessionService.getAll(range)),
+      materials:   this.readResource('materials', this.materialsService.getAll(range)),
+      qualityTests: this.readResource('qualityTests', this.qualityService.getAll(range)),
+      releases:    this.readResource('releases', this.outputReleaseService.getAll(range)),
       products:    this.readResource('products', this.productService.getAll()),
       shifts:      this.readResource('shifts', this.shiftService.getAll()),
       lines:       this.readResource('lines', this.lineService.getAll()),

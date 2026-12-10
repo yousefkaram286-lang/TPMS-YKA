@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { DashboardRange } from '../models/dashboard-range';
+import { fetchAllRows, withPage } from '../utils/fetch-all.util';
 import { Observable, from, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
@@ -88,16 +90,16 @@ export class ProductionService {
     };
   }
 
-  getAll(): Observable<Production[]> {
-    return from(
-      this.supabaseService.client
-        .from(this.tableName)
-        .select('*')
-    ).pipe(
-      map(({ data, error }) => {
-        if (error) throw error;
-        return (data || []).map(row => this.mapToModel(row));
-      }),
+  getAll(range?: DashboardRange): Observable<Production[]> {
+    // Range-filtered in the database and read in pages, so a capped response can
+    // never become a wrong total. See fetch-all.util.ts.
+    const page = (from: number, to: number) => {
+      let query = this.supabaseService.client.from(this.tableName).select('*');
+      if (range) query = query.gte('date', range.startDate).lte('date', range.endDate);
+      return withPage(query.order('date', { ascending: false }), from, to);
+    };
+    return from(fetchAllRows<any>(page)).pipe(
+      map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );
   }

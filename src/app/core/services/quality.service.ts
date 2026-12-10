@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { DashboardRange } from '../models/dashboard-range';
+import { fetchAllRows, withPage } from '../utils/fetch-all.util';
 import { Observable, of, from, throwError, forkJoin } from 'rxjs';
 import { map, switchMap, catchError } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
@@ -80,17 +82,16 @@ export class QualityService {
     };
   }
 
-  getAll(): Observable<QualityTest[]> {
-    return from(
-      this.supabaseService.client
-        .from(this.tableName)
-        .select('*')
-        .order('test_date', { ascending: false })
-    ).pipe(
-      map(({ data, error }) => {
-        if (error) throw error;
-        return (data || []).map(row => this.mapToModel(row));
-      }),
+  getAll(range?: DashboardRange): Observable<QualityTest[]> {
+    // Range-filtered in the database and read in pages, so a capped response can
+    // never become a wrong total. See fetch-all.util.ts.
+    const page = (from: number, to: number) => {
+      let query = this.supabaseService.client.from(this.tableName).select('*');
+      if (range) query = query.gte('test_date', range.startDate).lte('test_date', range.endDate);
+      return withPage(query.order('test_date', { ascending: false }), from, to);
+    };
+    return from(fetchAllRows<any>(page)).pipe(
+      map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );
   }

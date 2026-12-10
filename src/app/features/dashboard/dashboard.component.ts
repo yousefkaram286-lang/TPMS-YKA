@@ -1593,7 +1593,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadError = undefined;
     this.applyFilter();
 
-    this.loadSubscription = this.dashboardSvc.loadAll().subscribe({
+    this.loadSubscription = this.dashboardSvc.loadAll(this.currentRange).subscribe({
       next: data => {
         this.allData = data;
         this.dataReady = true;
@@ -1616,11 +1616,15 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   selectPreset(preset: DatePreset): void {
     this.datePreset = preset;
     this.applyFilter();
+    // The rows on screen were loaded for one range, so a new range is a new load.
+    // Without this the Dashboard would show an empty period.
+    this.load();
   }
 
   applyCustomRange(): void {
     this.datePreset = 'custom';
     this.applyFilter();
+    this.load();
   }
 
   private applyFilter(): void {

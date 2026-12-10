@@ -42,6 +42,7 @@ function chain(promise: Promise<any>): any {
     eq: () => wrap,
     order: () => wrap,
     limit: () => wrap,
+    range: () => wrap,
     single: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
     maybeSingle: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
     then: (resolve: any, reject: any) => promise.then(resolve, reject),
@@ -63,6 +64,8 @@ class FixtureQuery {
     return this;
   }
   limit(count: number): this { this.limitCount = count; this.rows = this.rows.slice(0, count); return this; }
+  /** PostgREST-style page: the app reads every row in pages, so the fixture must slice too. */
+  range(from: number, to: number): this { this.rows = this.rows.slice(from, to + 1); return this; }
   eq(column: string, value: unknown): this { this.applied[column] = value; this.rows = this.rows.filter(row => row[column] === value); return this; }
   is(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
   single(): Promise<any> { return this.resolve(true); }
