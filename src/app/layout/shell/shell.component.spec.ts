@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/notifications/notification.service';
 // ============================================================
 // TPMS — Shell Component: content direction policy
 // ------------------------------------------------------------
@@ -28,7 +30,12 @@ describe('ShellComponent content direction', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers:[{provide:AuthService,useValue:{currentUser:()=>null,isAdmin:()=>false,userRole:()=>'User',logout:()=>undefined}}],
+      providers:[
+        {provide:AuthService,useValue:{currentUser:()=>null,isAdmin:()=>false,userRole:()=>'User',logout:()=>undefined}},
+        {provide:NotificationService,useValue:{
+          refresh:()=>undefined, unreadCount:signal(0), visible:signal([]), loading:signal(false),
+          failed:signal(false), isRead:()=>true, markRead:()=>undefined, markAllRead:()=>undefined }},
+      ],
       imports: [
         NoopAnimationsModule,
         RouterTestingModule.withRoutes([

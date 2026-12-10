@@ -21,6 +21,7 @@ import { EN } from '../../core/i18n/en';
 import { AR } from '../../core/i18n/ar';
 import { routes } from '../../app.routes';
 import { getDefaultOperationalDate } from '../../core/utils/date.util';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 const EMPTY_DATA: DashboardData = {
   productions: [], sessions: [], materials: [], qualityTests: [],
@@ -77,6 +78,9 @@ describe('DashboardComponent i18n', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, DashboardComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
+
         { provide: DashboardService, useClass: FakeDashboardService },
         { provide: AuthService, useValue: { isAdmin: () => true } },
         { provide: ReportService, useValue: {} },
@@ -242,6 +246,9 @@ describe('Dashboard delayed loading', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, DashboardComponent],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
+
         { provide: DashboardService, useValue: service },
         { provide: AuthService, useValue: { isAdmin: () => true } },
         { provide: ReportService, useValue: {} },
