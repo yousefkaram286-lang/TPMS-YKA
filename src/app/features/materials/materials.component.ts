@@ -155,7 +155,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                   </thead>
                   <tbody formArrayName="materials">
                     <tr *ngFor="let item of materials.controls; let i = index" [formGroupName]="i">
-                      <td><span class="font-medium">{{ item.get('materialName')?.value }}</span></td>
+                      <td><span class="font-medium">{{ materialLabel(item.get('materialName')?.value) }}</span></td>
                       <td>{{ unitLabel($safeNavigationMigration(item.get('unit')?.value)) }}</td>
                       <td>
                         <span *ngIf="presentation.standardConfigured(item.value); else notConfigured">{{ formatPerMix($safeNavigationMigration(item.get('perMixStandard')?.value)) }}</span>
@@ -931,6 +931,12 @@ export class MaterialsComponent implements OnInit {
       }
     });
     this.costWarnings = warnings;
+  }
+
+  /** Canonical material names are UI copy and translate; custom names do not. */
+  materialLabel(name: string | null | undefined): string {
+    const key = MaterialPresentationUtil.canonicalNameKey(name);
+    return key ? this.translation.translate(key) : (name ?? '—');
   }
 
   unitLabel(unit: string | undefined | null): string {

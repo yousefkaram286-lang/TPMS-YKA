@@ -7,6 +7,18 @@ export class MaterialPresentationUtil {
     // Stored zero has no "recipe configured" marker; do not infer it from today's recipe.
     return typeof item.perMixStandard === 'number' && Number.isFinite(item.perMixStandard) && item.perMixStandard > 0;
   }
+  /**
+   * Translation key for one of the four canonical materials, or null for a name
+   * that came from master data. The canonical list is UI copy, so it is
+   * translated; a custom material keeps whatever the user typed.
+   */
+  static canonicalNameKey(name: string | null | undefined): string | null {
+    const n = (name ?? '').trim().toLowerCase();
+    return n === 'cement' || n === 'sand' || n === 'aggregate' || n === 'water'
+      ? `materials.name.${n}`
+      : null;
+  }
+
   static itemCost(item: Item): number | null {
     return item.dimensionOk === true && typeof item.unitCost === 'number' && Number.isFinite(item.unitCost) && item.unitCost >= 0
       && typeof item.totalCost === 'number' && Number.isFinite(item.totalCost) && item.totalCost >= 0 ? item.totalCost : null;

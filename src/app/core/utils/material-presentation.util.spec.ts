@@ -33,4 +33,13 @@ describe('material snapshot presentation', () => {
    expect(P.recordCost({materials:[],totalCost:15} as any)).toBe(15);
    expect(P.recordCost({materials:[],totalCost:0} as any)).toBeNull();
  });
+
+  it('translates the four canonical material names and leaves custom ones alone', () => {
+    expect(P.canonicalNameKey('Cement')).toBe('materials.name.cement');
+    expect(P.canonicalNameKey(' sand ')).toBe('materials.name.sand');
+    expect(P.canonicalNameKey('Aggregate')).toBe('materials.name.aggregate');
+    expect(P.canonicalNameKey('water')).toBe('materials.name.water');
+    expect(P.canonicalNameKey('Fly ash')).toBeNull();
+    expect(P.canonicalNameKey(null)).toBeNull();
+  });
 });

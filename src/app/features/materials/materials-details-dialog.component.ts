@@ -48,7 +48,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
         <table mat-table [dataSource]="data.record.materials" class="tpms-table mt-3 mb-3 details-table">
           <ng-container matColumnDef="material">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('materials.view.table.material') }} </th>
-            <td mat-cell *matCellDef="let element"> <span class="font-medium">{{element.materialName}}</span> </td>
+            <td mat-cell *matCellDef="let element"> <span class="font-medium">{{ materialLabel(element.materialName) }}</span> </td>
           </ng-container>
 
           <ng-container matColumnDef="standardPerMix">
@@ -207,14 +207,20 @@ export class MaterialsDetailsDialogComponent {
       if (res.status === NOT_APPLICABLE) return;
       if (res.status === 'OK') {
         const m3 = Number(res.cubicMeters!.toFixed(2));
-        parts.push(`${item.materialName} ${(item.actualQuantity || 0)} ${kgLabel} → ${m3} m³`);
+        parts.push(`${this.materialLabel(item.materialName)} ${(item.actualQuantity || 0)} ${kgLabel} → ${m3} m³`);
       } else {
-        missing.push(`${item.materialName}: ${this.translation.translate('materials.view.conversion.missing')}`);
+        missing.push(`${this.materialLabel(item.materialName)}: ${this.translation.translate('materials.view.conversion.missing')}`);
       }
     });
 
     this.conversionSummary = parts.join(' · ');
     this.missingConversion = missing.join(' · ');
+  }
+
+  /** Canonical material names are UI copy and translate; custom names do not. */
+  materialLabel(name: string | null | undefined): string {
+    const key = MaterialPresentationUtil.canonicalNameKey(name);
+    return key ? this.translation.translate(key) : (name ?? '—');
   }
 
   /** Null means the quantity was never entered: show a dash, not a zero. */

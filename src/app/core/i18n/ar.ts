@@ -388,6 +388,11 @@ export const AR: TranslationCatalog = {
 
   'materials.section.actualVsTotal': 'الفعلي لكل خلطة × عدد الخلطات → الإجمالي اليومي',
 
+  'materials.name.cement': 'أسمنت',
+  'materials.name.sand': 'رمل',
+  'materials.name.aggregate': 'ركام',
+  'materials.name.water': 'ماء',
+
   'materials.table.material': 'المادة',
   'materials.table.unit': 'الوحدة',
   'materials.table.standardPerMix': 'القياسي / خلطة',

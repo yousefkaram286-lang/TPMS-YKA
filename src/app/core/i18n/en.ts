@@ -391,6 +391,11 @@ export const EN: TranslationCatalog = {
 
   'materials.section.actualVsTotal': 'Actual Per Mix × Mix Count → Daily Total',
 
+  'materials.name.cement': 'Cement',
+  'materials.name.sand': 'Sand',
+  'materials.name.aggregate': 'Aggregate',
+  'materials.name.water': 'Water',
+
   'materials.table.material': 'Material',
   'materials.table.unit': 'Unit',
   'materials.table.standardPerMix': 'Standard / Mix',
