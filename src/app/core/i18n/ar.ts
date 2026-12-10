@@ -18,6 +18,7 @@ export const AR: TranslationCatalog = {
   'common.inactive': 'غير نشط',
   'common.loading': 'جارٍ التحميل...',
   'common.saveFailed': "لم يتم الحفظ. لم يُخزَّن السجل، حاول مرة أخرى.",
+  'common.deleteFailed': 'لم يتم الحذف. السجل ما زال موجودًا، حاول مرة أخرى.',
   'common.operatingDayHint': 'يوم التشغيل. الافتراضي أمس، ويمكنك اختيار يوم آخر إذا كان السجل يخص يوماً غيره.',
   'common.retry': 'إعادة المحاولة',
   'common.loadFailed.title': 'تعذر تحميل هذه القائمة',

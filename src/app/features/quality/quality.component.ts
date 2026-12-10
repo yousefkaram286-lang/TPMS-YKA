@@ -34,6 +34,7 @@ import { forkJoin } from 'rxjs';
 import { PermissionService } from '../../core/permissions/permission.service';
 
 import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+import { safeCall } from '../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-quality',
@@ -975,9 +976,9 @@ export class QualityComponent implements OnInit, OnDestroy {
       updatedAt: new Date().toISOString()
     };
 
-    const save$ = this.editingId
+    const save$ = safeCall(() => this.editingId
       ? this.qualityService.update(test)
-      : this.qualityService.createIdempotent(test);
+      : this.qualityService.createIdempotent(test));
 
     save$.subscribe({
       next: () => {
@@ -1055,9 +1056,13 @@ export class QualityComponent implements OnInit, OnDestroy {
 
     dialogRef.afterClosed().subscribe(confirmed => {
       if (confirmed) {
-        this.qualityService.delete(record.id).subscribe({
+        safeCall(() => this.qualityService.delete(record.id)).subscribe({
           next: () => this.loadHistory(),
-          error: (err) => console.error('Error deleting quality test:', err)
+          // A refused delete must not look like a successful one.
+          error: (err) => {
+            console.error('Error deleting quality test:', err);
+            this.snackBar.open(this.translation.translate('common.deleteFailed'), this.translation.translate('common.close'), { duration: 5000 });
+          }
         });
       }
     });

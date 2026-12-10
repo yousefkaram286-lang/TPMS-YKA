@@ -21,6 +21,7 @@ export const EN: TranslationCatalog = {
   'common.inactive': 'Inactive',
   'common.loading': 'Loading...',
   'common.saveFailed': "Not saved. The record was not stored, so try again.",
+  'common.deleteFailed': "Not deleted. The record is still there, so try again.",
   'common.operatingDayHint': 'Operating day. Yesterday is the default; pick another day if this record belongs to a different one.',
   'common.retry': 'Try again',
   'common.loadFailed.title': 'This list could not be loaded',

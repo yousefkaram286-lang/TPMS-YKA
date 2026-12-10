@@ -33,6 +33,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
 import { PermissionService } from '../../core/permissions/permission.service';
 
 import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+import { safeCall } from '../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-output-release',
@@ -795,7 +796,7 @@ export class OutputReleaseComponent implements OnInit {
         updatedAt:        new Date().toISOString()
       };
 
-      this.outputSvc.update(record).subscribe({
+      safeCall(() => this.outputSvc.update(record)).subscribe({
         next: () => {
           this.saving = false;
           this.submissionGuard.release();
@@ -887,9 +888,13 @@ export class OutputReleaseComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe(confirmed => {
       if (confirmed) {
-        this.outputSvc.delete(record.id).subscribe({
+        safeCall(() => this.outputSvc.delete(record.id)).subscribe({
           next: () => this.loadHistory(),
-          error: (err) => console.error('Error deleting output release:', err)
+          // A refused delete must not look like a successful one.
+          error: (err) => {
+            console.error('Error deleting output release:', err);
+            this.snackBar.open(this.translation.translate('common.deleteFailed'), this.translation.translate('common.close'), { duration: 5000 });
+          }
         });
       }
     });

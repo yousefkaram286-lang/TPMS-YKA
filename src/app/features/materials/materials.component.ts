@@ -38,6 +38,7 @@ import { Recipe } from '../../core/models/recipe.model';
 import { UnitCost } from '../../core/models/unit-cost.model';
 import { Material } from '../../core/models/material.model';
 import { PermissionService } from '../../core/permissions/permission.service';
+import { safeCall } from '../../core/utils/safe-call.util';
 
 /**
  * Corrected Materials business model:
@@ -1135,7 +1136,13 @@ export class MaterialsComponent implements OnInit {
       }
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
-        this.materialsService.delete(record.id).subscribe(() => this.loadHistory());
+        safeCall(() => this.materialsService.delete(record.id)).subscribe({
+          next: () => this.loadHistory(),
+          error: (err) => {
+            console.error('Error deleting material record:', err);
+            this.snackBar.open(this.translation.translate('common.deleteFailed'), this.translation.translate('common.close'), { duration: 5000 });
+          }
+        });
       }
     });
   }

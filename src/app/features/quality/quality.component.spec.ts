@@ -340,4 +340,21 @@ describe('QualityComponent i18n', () => {
 
     expect(comp.filteredHistory.map(r => r.id)).toEqual(['h-today']);
   });
+
+  it('tells the user when a delete is refused instead of only logging it', async () => {
+    const fixture = await createComponent();
+    const comp = fixture.componentInstance as any;
+    // The component imports MatSnackBarModule and MatDialogModule, so its own
+    // instances are the ones to stub.
+    const snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    comp.snackBar = snackBar;
+    comp.dialog.open = () => ({ afterClosed: () => of(true) });
+    const service = TestBed.inject(QualityService) as unknown as FakeQualityService;
+    service.delete = () => { throw new Error('Fixture client is read-only.'); };
+
+    expect(() => comp.deleteRecord({ id: 'q1' } as any)).not.toThrow();
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toBe(EN['common.deleteFailed']);
+  });
 });
