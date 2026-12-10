@@ -53,6 +53,7 @@ export const EN: TranslationCatalog = {
   'reports.export': 'Download PDF',
   'reports.preparingExport': "Preparing export...",
   'reports.filter.kind': 'Report',
+  'reports.filter.datePlaceholder': 'dd/mm/yyyy',
   'reports.filter.from': 'From',
   'reports.filter.to': 'To',
   'reports.filter.line': 'Line',

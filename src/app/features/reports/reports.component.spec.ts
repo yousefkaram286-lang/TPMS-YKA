@@ -10,6 +10,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
+import { provideNativeDateAdapter } from '@angular/material/core';
 
 import { ReportsComponent } from './reports.component';
 import { ReportsService } from './reports.service';
@@ -27,7 +28,8 @@ class FakeReportsService {
 
 class FakeDashboardService {
   fail = false;
-  localDateStr = () => '2026-12-10';
+  localDateStr = (d: Date = new Date()) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   loadAll = () => this.fail
     ? throwError(() => new Error('network down'))
     : of({ productions: [], sessions: [], materials: [], qualityTests: [], releases: [],
@@ -45,6 +47,7 @@ describe('ReportsComponent export wiring', () => {
     await TestBed.configureTestingModule({
       imports: [ReportsComponent],
       providers: [
+        provideNativeDateAdapter(),
         { provide: ReportsService, useClass: FakeReportsService },
         { provide: DashboardService, useClass: FakeDashboardService },
         { provide: ReportService, useValue: { generate: () => Promise.resolve(true) } },
@@ -64,14 +67,35 @@ describe('ReportsComponent export wiring', () => {
     return fixture;
   }
 
+  it('keeps the picked calendar day as the ISO day string the reports read', () => {
+    const fixture = render();
+    const comp = fixture.componentInstance;
+
+    comp.setFrom(new Date(2026, 11, 9));
+
+    expect(comp.from()).toBe('2026-12-09');
+    expect(comp.fromDate()?.getDate()).toBe(9);
+    expect(comp.fromDate()?.getMonth()).toBe(11);
+  });
+
+  it('clears the filter when the picker is emptied instead of inventing a date', () => {
+    const fixture = render();
+    const comp = fixture.componentInstance;
+
+    comp.setTo(null);
+
+    expect(comp.to()).toBe('');
+    expect(comp.toDate()).toBeNull();
+  });
+
   it('opens the PDF dialog on the previewed report, with the snapshot and service it needs', () => {
     const dialogRef: any = { componentInstance: {} };
     dialog.open.and.returnValue(dialogRef);
     const fixture = render();
 
     fixture.componentInstance.setKind('materials');
-    fixture.componentInstance.setFrom('2026-12-01');
-    fixture.componentInstance.setTo('2026-12-10');
+    fixture.componentInstance.setFrom(new Date(2026, 11, 1));
+    fixture.componentInstance.setTo(new Date(2026, 11, 10));
     fixture.componentInstance.openExport();
 
     expect(dialog.open).toHaveBeenCalled();

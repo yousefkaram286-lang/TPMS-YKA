@@ -50,6 +50,7 @@ export const AR: TranslationCatalog = {
   'reports.export': 'تحميل PDF',
   'reports.preparingExport': "جارٍ تحضير التصدير...",
   'reports.filter.kind': 'التقرير',
+  'reports.filter.datePlaceholder': 'يوم/شهر/سنة',
   'reports.filter.from': 'من',
   'reports.filter.to': 'إلى',
   'reports.filter.line': 'الخط',

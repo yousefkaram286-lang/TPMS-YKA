@@ -10,6 +10,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatInputModule } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslationService } from '../../core/services/translation.service';
 import { DashboardService } from '../../core/services/dashboard.service';
@@ -33,7 +35,7 @@ import { ProductService } from '../../core/services/product.service';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule, MatDatepickerModule, MatInputModule],
   template: `
     <div class="reports-page tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
@@ -58,11 +60,23 @@ import { ProductService } from '../../core/services/product.service';
         </label>
         <label class="field">
           <span>{{ translation.translate('reports.filter.from') }}</span>
-          <input type="date" [ngModel]="from()" (ngModelChange)="setFrom($event)">
+          <!-- Same day-first picker as the rest of the app: the browser's
+               native date input would show a month-first format instead. -->
+          <div class="date-input-wrapper">
+            <input matInput [matDatepicker]="fromPicker" [value]="fromDate()" (dateChange)="setFrom($event.value)"
+                   [placeholder]="translation.translate('reports.filter.datePlaceholder')">
+            <mat-datepicker-toggle matIconSuffix [for]="fromPicker"></mat-datepicker-toggle>
+            <mat-datepicker #fromPicker></mat-datepicker>
+          </div>
         </label>
         <label class="field">
           <span>{{ translation.translate('reports.filter.to') }}</span>
-          <input type="date" [ngModel]="to()" (ngModelChange)="setTo($event)">
+          <div class="date-input-wrapper">
+            <input matInput [matDatepicker]="toPicker" [value]="toDate()" (dateChange)="setTo($event.value)"
+                   [placeholder]="translation.translate('reports.filter.datePlaceholder')">
+            <mat-datepicker-toggle matIconSuffix [for]="toPicker"></mat-datepicker-toggle>
+            <mat-datepicker #toPicker></mat-datepicker>
+          </div>
         </label>
         <label class="field">
           <span>{{ translation.translate('reports.filter.line') }}</span>
@@ -161,6 +175,9 @@ import { ProductService } from '../../core/services/product.service';
       padding: var(--space-2); border-radius: var(--radius-sm);
       border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
     }
+    .date-input-wrapper { position: relative; display: flex; align-items: center; }
+    .date-input-wrapper input { flex: 1; padding-inline-end: 40px; }
+    .date-input-wrapper mat-datepicker-toggle { position: absolute; inset-inline-end: 0; color: var(--text-tertiary); }
     .report-card { padding: var(--space-5); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
     .kpis { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-4); }
     .kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); background: var(--surface-alt); border-radius: var(--radius-md); min-width: 120px; }
@@ -227,8 +244,28 @@ export class ReportsComponent implements OnInit {
   }
 
   setKind(kind: ReportKind): void { this.kind.set(kind); this.load(); }
-  setFrom(value: string): void { this.from.set(value); this.load(); }
-  setTo(value: string): void { this.to.set(value); this.load(); }
+  /** Date objects for the pickers; the filters stay ISO day strings. */
+  readonly fromDate = computed(() => this.toDateOrNull(this.from()));
+  readonly toDate = computed(() => this.toDateOrNull(this.to()));
+
+  private toDateOrNull(value: string): Date | null {
+    if (!value) return null;
+    const [y, m, d] = value.split('-').map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d);
+  }
+
+  setFrom(value: Date | null): void {
+    const iso = value ? this.dashboardService.localDateStr(value) : '';
+    this.from.set(iso);
+    this.load();
+  }
+
+  setTo(value: Date | null): void {
+    const iso = value ? this.dashboardService.localDateStr(value) : '';
+    this.to.set(iso);
+    this.load();
+  }
   setLine(value: string): void { this.lineId.set(value); this.load(); }
   setProduct(value: string): void { this.productId.set(value); this.load(); }
 
