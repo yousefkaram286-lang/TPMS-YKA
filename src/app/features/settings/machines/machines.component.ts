@@ -16,9 +16,12 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-machines',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         ReactiveFormsModule,
@@ -56,7 +59,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.machines.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadMachines()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!machines.length && !searchTerm"
             icon="precision_manufacturing"
@@ -293,6 +301,8 @@ export class MachinesComponent implements OnInit {
   lines: Line[] = [];
   linesMap = new Map<string, Line>();
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
   
   displayedColumns: string[] = ['name', 'line', 'status', 'createdAt', 'actions'];
@@ -316,6 +326,7 @@ export class MachinesComponent implements OnInit {
 
   loadMachines(): void {
     this.loading = true;
+    this.loadFailed = false;
     this.machineService.getAll().subscribe({
       next: (data) => {
         this.machines = data;
@@ -324,6 +335,7 @@ export class MachinesComponent implements OnInit {
       },
       error: (err) => {
         console.error('Failed to load machines', err);
+        this.loadFailed = true;
         this.loading = false;
       }
     });

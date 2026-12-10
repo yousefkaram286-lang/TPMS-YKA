@@ -1,0 +1,66 @@
+// ============================================================
+// TPMS — Lines settings: a failed read is not an empty plant
+// ------------------------------------------------------------
+// The settings lists read through a service whose error path used
+// to stop at console.error, leaving `loading` false and no rows:
+// the page then told the user the plant has no lines configured.
+// These checks pin the corrected behaviour.
+// ============================================================
+import { TestBed } from '@angular/core/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
+import { of, throwError } from 'rxjs';
+
+import { LinesComponent } from './lines.component';
+import { LineService } from '../../../core/services/line.service';
+import { TranslationService } from '../../../core/services/translation.service';
+
+class FakeLineService {
+  fail = false;
+  lines: any[] = [];
+  getAll = () => this.fail ? throwError(() => new Error('network down')) : of(this.lines);
+}
+
+describe('LinesComponent load failures', () => {
+  let service: FakeLineService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [LinesComponent, NoopAnimationsModule],
+      providers: [
+        { provide: LineService, useClass: FakeLineService },
+        { provide: TranslationService, useValue: { translate: (key: string) => key, dir: () => 'ltr' } },
+        { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+      ],
+    }).compileComponents();
+    service = TestBed.inject(LineService) as unknown as FakeLineService;
+  });
+
+  function render(): HTMLElement {
+    const fixture = TestBed.createComponent(LinesComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('says the read failed instead of claiming there are no lines', () => {
+    service.fail = true;
+    const el = render();
+
+    expect(el.querySelector('app-data-error')).not.toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('recovers the list when the retry succeeds', () => {
+    service.fail = true;
+    const fixture = TestBed.createComponent(LinesComponent);
+    fixture.detectChanges();
+
+    service.fail = false;
+    service.lines = [{ id: 'l1', name: 'Line 1', active: true, createdAt: '2026-01-01T00:00:00Z' }];
+    (fixture.nativeElement.querySelector('.data-error__retry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-data-error')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Line 1');
+  });
+});

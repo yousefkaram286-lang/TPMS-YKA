@@ -15,9 +15,12 @@ import { forkJoin } from 'rxjs';
 import { ProductMachineDialogComponent } from './product-machine-dialog.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-product-machine',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         MatTableModule,
@@ -52,7 +55,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.productionConfig.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadData()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!configs.length && !searchTerm"
             icon="settings_applications"
@@ -287,6 +295,8 @@ export class ProductMachineComponent implements OnInit {
   machineMap = new Map<string, string>();
   
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
   
   displayedColumns: string[] = ['product', 'machine', 'piecesPerPress', 'createdAt', 'actions'];
@@ -297,6 +307,7 @@ export class ProductMachineComponent implements OnInit {
 
   loadData(): void {
     this.loading = true;
+    this.loadFailed = false;
     
     forkJoin([
       this.productService.getAll(),
@@ -313,6 +324,7 @@ export class ProductMachineComponent implements OnInit {
       },
       error: (err) => {
         console.error('Failed to load product machine configs', err);
+        this.loadFailed = true;
         this.loading = false;
       }
     });

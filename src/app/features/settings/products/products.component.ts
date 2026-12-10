@@ -14,9 +14,12 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { ProductDialogComponent } from './product-dialog.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-products',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         MatTableModule,
@@ -52,7 +55,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.products.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadProducts()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!products.length && !searchTerm"
             icon="inventory_2"
@@ -344,6 +352,8 @@ export class ProductsComponent implements OnInit {
   products: Product[] = [];
   filteredProducts: Product[] = [];
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
   
   displayedColumns: string[] = ['name', 'type', 'dimensions', 'piecesPerPress', 'standardHeight', 'standardWeight', 'productArea', 'standardStrength', 'status', 'actions'];
@@ -354,6 +364,7 @@ export class ProductsComponent implements OnInit {
 
   loadProducts(): void {
     this.loading = true;
+    this.loadFailed = false;
     this.productService.getAll().subscribe({
       next: (data) => {
         this.products = data;
@@ -362,6 +373,7 @@ export class ProductsComponent implements OnInit {
       },
       error: (err) => {
         console.error('Failed to load products', err);
+        this.loadFailed = true;
         this.loading = false;
       }
     });

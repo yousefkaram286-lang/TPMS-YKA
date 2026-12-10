@@ -13,9 +13,12 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-shifts',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         ReactiveFormsModule,
@@ -52,7 +55,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.shifts.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadShifts()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!shifts.length && !searchTerm"
             icon="schedule"
@@ -286,6 +294,8 @@ export class ShiftsComponent implements OnInit {
   shifts: Shift[] = [];
   filteredShifts: Shift[] = [];
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
   
   displayedColumns: string[] = ['name', 'time', 'status', 'createdAt', 'actions'];
@@ -296,6 +306,7 @@ export class ShiftsComponent implements OnInit {
 
   loadShifts(): void {
     this.loading = true;
+    this.loadFailed = false;
     this.shiftService.getAll().subscribe({
       next: (data) => {
         this.shifts = data;
@@ -304,6 +315,7 @@ export class ShiftsComponent implements OnInit {
       },
       error: (err) => {
         console.error('Failed to load shifts', err);
+        this.loadFailed = true;
         this.loading = false;
       }
     });

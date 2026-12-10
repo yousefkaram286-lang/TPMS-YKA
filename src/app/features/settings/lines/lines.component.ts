@@ -13,9 +13,12 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { StatusBadgeComponent } from '../../../shared/components/status-badge/status-badge.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-lines',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         MatTableModule,
@@ -51,7 +54,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.lines.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadLines()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!lines.length && !searchTerm"
             icon="precision_manufacturing"
@@ -280,6 +288,8 @@ export class LinesComponent implements OnInit {
   lines: Line[] = [];
   filteredLines: Line[] = [];
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
   
   displayedColumns: string[] = ['name', 'status', 'createdAt', 'actions'];
@@ -290,6 +300,7 @@ export class LinesComponent implements OnInit {
 
   loadLines(): void {
     this.loading = true;
+    this.loadFailed = false;
     this.lineService.getAll().subscribe({
       next: (data) => {
         this.lines = data;
@@ -298,6 +309,7 @@ export class LinesComponent implements OnInit {
       },
       error: (err) => {
         console.error('Failed to load lines', err);
+        this.loadFailed = true;
         this.loading = false;
       }
     });
