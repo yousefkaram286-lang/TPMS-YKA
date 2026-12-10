@@ -448,8 +448,10 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
       letter-spacing: 0.05em;
       margin-top: var(--space-2);
       margin-bottom: var(--space-2);
-      border-left: 4px solid var(--primary);
-      padding-left: var(--space-2);
+      // Logical properties so the accent bar follows the writing direction
+      // instead of sitting on the left in Arabic.
+      border-inline-start: 4px solid var(--primary);
+      padding-inline-start: var(--space-2);
     }
 
     .form-row {
@@ -962,15 +964,6 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
     /* SCOPE: apply only inside the page's own tpms-dir[dir="rtl"]
        wrapper (Arabic mode). Flex/grid rows mirror automatically;
        these overrides cover physical positions and latin-only text styling. */
-    .tpms-dir[dir="rtl"] .section-label {
-      border-left: none;
-      border-right: 4px solid var(--primary);
-      padding-left: 0;
-      padding-right: var(--space-2);
-      text-align: right;
-    }
-
-    .tpms-dir[dir="rtl"] .section-label,
     .tpms-dir[dir="rtl"] .form-group label,
     .tpms-dir[dir="rtl"] .sub-section-label,
     .tpms-dir[dir="rtl"] .products-header,
