@@ -18,9 +18,12 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-recipes',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         ReactiveFormsModule,
@@ -58,7 +61,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.recipes.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadData()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <app-empty-state
             *ngIf="!recipes.length && !searchTerm"
             icon="restaurant"
@@ -214,6 +222,8 @@ export class RecipesComponent implements OnInit {
   materialsMap = new Map<string, Material>();
 
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
 
   displayedColumns: string[] = ['product', 'materialsCount', 'materialsList', 'createdAt', 'actions'];
@@ -224,6 +234,7 @@ export class RecipesComponent implements OnInit {
 
   loadData(): void {
     this.loading = true;
+    this.loadFailed = false;
     let productsLoaded = false;
     let materialsLoaded = false;
     let recipesLoaded = false;
@@ -241,6 +252,11 @@ export class RecipesComponent implements OnInit {
         data.forEach(p => this.productsMap.set(p.id, p));
         productsLoaded = true;
         checkDone();
+      },
+      error: (err) => {
+        console.error('Failed to load recipes products', err);
+        this.loadFailed = true;
+        this.loading = false;
       }
     });
 
@@ -250,6 +266,11 @@ export class RecipesComponent implements OnInit {
         data.forEach(m => this.materialsMap.set(m.id, m));
         materialsLoaded = true;
         checkDone();
+      },
+      error: (err) => {
+        console.error('Failed to load recipe materials', err);
+        this.loadFailed = true;
+        this.loading = false;
       }
     });
 
@@ -258,6 +279,11 @@ export class RecipesComponent implements OnInit {
         this.recipes = data;
         recipesLoaded = true;
         checkDone();
+      },
+      error: (err) => {
+        console.error('Failed to load recipes', err);
+        this.loadFailed = true;
+        this.loading = false;
       }
     });
   }

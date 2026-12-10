@@ -14,9 +14,12 @@ import { MaterialService } from '../../../core/services/material.service';
 import { Material } from '../../../core/models/material.model';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-settings-materials',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         MatTableModule,
@@ -44,7 +47,12 @@ import { TranslationService } from '../../../core/services/translation.service';
         </div>
       </div>
 
-      <div class="table-container" *ngIf="filteredMaterials.length > 0">
+      <app-data-error
+        *ngIf="!loading && loadFailed"
+        (retry)="loadMaterials()"
+      ></app-data-error>
+
+      <div class="table-container" *ngIf="!loadFailed && filteredMaterials.length > 0">
         <table mat-table [dataSource]="filteredMaterials" class="tpms-table">
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef> {{ translation.translate('settings.materials.table.name') }} </th>
@@ -93,7 +101,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
 
       <app-empty-state
-        *ngIf="!loading && filteredMaterials.length === 0"
+        *ngIf="!loading && !loadFailed && filteredMaterials.length === 0"
         icon="inventory_2"
         [title]="translation.translate('settings.materials.empty.title')"
         [description]="translation.translate('settings.materials.empty.desc')"
@@ -172,6 +180,8 @@ export class MaterialsSettingsComponent implements OnInit {
   filteredMaterials: Material[] = [];
   displayedColumns: string[] = ['name', 'unit', 'conversionKgPerM3', 'status', 'actions'];
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
 
   ngOnInit(): void {
@@ -180,6 +190,7 @@ export class MaterialsSettingsComponent implements OnInit {
 
   loadMaterials(): void {
     this.loading = true;
+    this.loadFailed = false;
     this.materialService.getAll().subscribe({
       next: (data) => {
         this.materials = data.sort((a, b) => a.name.localeCompare(b.name));
@@ -188,6 +199,7 @@ export class MaterialsSettingsComponent implements OnInit {
       },
       error: () => {
         this.snackBar.open(this.translation.translate('settings.materials.snackbar.loadError'), this.translation.translate('common.close'), { duration: 3000 });
+        this.loadFailed = true;
         this.loading = false;
       }
     });

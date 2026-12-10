@@ -17,9 +17,12 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
+import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-unit-costs',
     imports: [
+        DataErrorComponent,
         CommonModule,
         FormsModule,
         ReactiveFormsModule,
@@ -57,7 +60,12 @@ import { TranslationService } from '../../../core/services/translation.service';
           {{ translation.translate('settings.unitCosts.loading') }}
         </div>
 
-        <ng-container *ngIf="!loading">
+        <app-data-error
+          *ngIf="!loading && loadFailed"
+          (retry)="loadData()"
+        ></app-data-error>
+
+        <ng-container *ngIf="!loading && !loadFailed">
           <div *ngIf="hasDemoCosts" class="demo-banner">
             <mat-icon class="demo-banner-icon">warning_amber</mat-icon>
             <span [innerHTML]="translation.translate('settings.unitCosts.demoBanner')"></span>
@@ -201,6 +209,8 @@ export class UnitCostsComponent implements OnInit {
   materialsMap = new Map<string, Material>();
   
   loading = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  loadFailed = false;
   searchTerm = '';
 
   get hasDemoCosts(): boolean {
@@ -215,6 +225,7 @@ export class UnitCostsComponent implements OnInit {
 
   loadData(): void {
     this.loading = true;
+    this.loadFailed = false;
     let materialsLoaded = false;
     let costsLoaded = false;
 
@@ -231,6 +242,11 @@ export class UnitCostsComponent implements OnInit {
         data.forEach(m => this.materialsMap.set(m.id, m));
         materialsLoaded = true;
         checkDone();
+      },
+      error: (err) => {
+        console.error('Failed to load unit cost materials', err);
+        this.loadFailed = true;
+        this.loading = false;
       }
     });
 
@@ -239,6 +255,11 @@ export class UnitCostsComponent implements OnInit {
         this.unitCosts = data;
         costsLoaded = true;
         checkDone();
+      },
+      error: (err) => {
+        console.error('Failed to load unit costs', err);
+        this.loadFailed = true;
+        this.loading = false;
       }
     });
   }
