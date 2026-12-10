@@ -127,6 +127,18 @@ describe('ProductionComponent i18n', () => {
     comp.downtimeEvents.at(0).patchValue({ durationMinutes: 30, reason: 'Power cut' });
   }
 
+  it('tells the operator that the date is the operating day, in both languages', () => {
+    // The owner's decision of 10 Dec 2026: the form keeps yesterday as the default
+    // and the wording says what the date means, so nobody reads it as a bug.
+    for (const catalog of [EN, AR]) {
+      const hint = catalog['common.operatingDayHint'];
+      expect(hint).toBeTruthy();
+      expect(hint.length).toBeGreaterThan(10);
+    }
+    expect(EN['common.operatingDayHint']).toContain('Operating day');
+    expect(AR['common.operatingDayHint']).toContain('يوم التشغيل');
+  });
+
   it('labels the product picker the way the other pickers are labelled', () => {
     // The option used to read "[ Select Product ▼ ]", which looks like raw HTML
     // beside "Select Line" and "Select Shift".

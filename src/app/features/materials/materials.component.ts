@@ -99,6 +99,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
                   <mat-datepicker #picker></mat-datepicker>
                 </div>
                 <div class="invalid-feedback" *ngIf="isInvalid('date')">{{ translation.translate('materials.form.date.required') }}</div>
+                <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <div class="form-group">

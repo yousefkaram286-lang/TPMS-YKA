@@ -276,3 +276,11 @@
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
 }
+
+// A short line under a field that explains what the value means, not an error.
+.field-hint {
+  font-size: var(--text-xs, 12px);
+  color: var(--text-secondary);
+  margin-top: 2px;
+  line-height: 1.35;
+}

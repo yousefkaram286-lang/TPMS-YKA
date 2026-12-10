@@ -97,6 +97,7 @@ import { DataErrorComponent } from '../../shared/components/data-error/data-erro
                   <mat-datepicker #datePicker></mat-datepicker>
                 </div>
                 <div class="invalid-feedback" *ngIf="isInvalid('releaseDate')">{{ translation.translate('outputRelease.form.dateRequired') }}</div>
+                <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <!-- Released Quantity — MANDATORY -->

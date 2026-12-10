@@ -79,6 +79,7 @@ import { DataErrorComponent } from '../../shared/components/data-error/data-erro
                   <mat-datepicker #picker></mat-datepicker>
                 </div>
                 <div class="invalid-feedback" *ngIf="isInvalid('date')">{{ translation.translate('production.form.date.required') }}</div>
+                <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <div class="form-group">
