@@ -1,0 +1,11 @@
+# Order in which the migrations must be applied to an EMPTY project.
+# The file names sort lexically as rbac < base_schema, which fails on an empty
+# database: 20260902_base_schema.sql says it must run before 20260830_rbac.sql
+# (RLS needs the tables to exist). The production files are not renamed.
+20260902_base_schema.sql
+20260830_rbac.sql
+20260902_line_products.sql
+20260902_downtime_events.sql
+20260916_production_produced_numeric.sql
+20260929_production_trolley_input.sql
+20261210_material_records_total_cost_nullable.sql
