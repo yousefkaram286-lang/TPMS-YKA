@@ -10,6 +10,7 @@ import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angu
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { UnitCostService } from '../../../core/services/unit-cost.service';
+import { MaterialsService } from '../../../core/services/materials.service';
 import { MaterialService } from '../../../core/services/material.service';
 import { UnitCost } from '../../../core/models/unit-cost.model';
 import { Material } from '../../../core/models/material.model';
@@ -198,6 +199,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 })
 export class UnitCostsComponent implements OnInit {
   private unitCostService = inject(UnitCostService);
+  private materialRecords = inject(MaterialsService);
   private materialService = inject(MaterialService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
@@ -304,7 +306,32 @@ export class UnitCostsComponent implements OnInit {
     });
   }
 
+  /**
+   * A unit cost is the recorded price of a material. Material records that
+   * already exist were valued with it, so deleting it would change reported
+   * costs retroactively. The delete is refused while records exist; correcting
+   * the value is an edit, not a delete.
+   */
   deleteUnitCost(unitCost: UnitCost): void {
+    this.materialRecords.getAll().subscribe({
+      next: (records) => {
+        const used = records.filter(r =>
+          (r.materials || []).some(m => m.materialId === unitCost.materialId)
+        ).length;
+        if (used > 0) {
+          this.snackBar.open(this.translation.translate('settings.unitCosts.snackbar.deleteUsed', { count: used }), this.translation.translate('common.close'), { duration: 6000 });
+          return;
+        }
+        this.confirmDeleteUnitCost(unitCost);
+      },
+      error: (err) => {
+        console.error('[UnitCostsComponent] Reference check failed:', err);
+        this.snackBar.open(this.translation.translate('settings.unitCosts.snackbar.deleteCheckFailed'), this.translation.translate('common.close'), { duration: 4000 });
+      }
+    });
+  }
+
+  private confirmDeleteUnitCost(unitCost: UnitCost): void {
     this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: this.translation.translate('settings.unitCosts.delete.title'),

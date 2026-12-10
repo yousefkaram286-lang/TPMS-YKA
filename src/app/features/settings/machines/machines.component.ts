@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MachineService } from '../../../core/services/machine.service';
 import { LineService } from '../../../core/services/line.service';
 import { Machine } from '../../../core/models/machine.model';
@@ -294,6 +295,7 @@ export class MachinesComponent implements OnInit {
   private machineService = inject(MachineService);
   private lineService = inject(LineService);
   private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
 
   machines: Machine[] = [];
@@ -397,6 +399,7 @@ export class MachinesComponent implements OnInit {
           next: () => this.loadMachines(),
           error: (err) => {
             console.error('[MachinesComponent] Deactivate failed:', err);
+            this.snackBar.open(this.translation.translate('settings.machines.snackbar.deactivateError'), this.translation.translate('common.close'), { duration: 4000 });
           }
         });
       }

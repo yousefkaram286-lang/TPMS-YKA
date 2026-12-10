@@ -9,6 +9,8 @@ import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angu
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
 import { RecipeService } from '../../../core/services/recipe.service';
+import { forkJoin } from 'rxjs';
+import { ProductionService } from '../../../core/services/production.service';
 import { ProductService } from '../../../core/services/product.service';
 import { MaterialService } from '../../../core/services/material.service';
 import { Recipe, RecipeItem } from '../../../core/models/recipe.model';
@@ -207,6 +209,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 })
 export class RecipesComponent implements OnInit {
   private recipeService = inject(RecipeService);
+  private productionService = inject(ProductionService);
   private productService = inject(ProductService);
   private materialService = inject(MaterialService);
   private dialog = inject(MatDialog);
@@ -334,7 +337,34 @@ export class RecipesComponent implements OnInit {
     });
   }
 
+  /**
+   * A recipe is the recorded standard for a product. Once production records
+   * exist for that product, deleting the recipe would leave the history with no
+   * standard behind it, so the delete is refused and the recipe is kept.
+   * Demo recipes are never deleted either (they are seeded master data).
+   */
   deleteRecipe(recipe: Recipe): void {
+    if (recipe.demo) {
+      this.snackBar.open(this.translation.translate('settings.recipes.snackbar.deleteDemo'), this.translation.translate('common.close'), { duration: 4000 });
+      return;
+    }
+    this.productionService.getAll().subscribe({
+      next: (records) => {
+        const used = records.filter(r => r.productId === recipe.productId).length;
+        if (used > 0) {
+          this.snackBar.open(this.translation.translate('settings.recipes.snackbar.deleteUsed', { count: used }), this.translation.translate('common.close'), { duration: 6000 });
+          return;
+        }
+        this.confirmDeleteRecipe(recipe);
+      },
+      error: (err) => {
+        console.error('[RecipesComponent] Reference check failed:', err);
+        this.snackBar.open(this.translation.translate('settings.recipes.snackbar.deleteCheckFailed'), this.translation.translate('common.close'), { duration: 4000 });
+      }
+    });
+  }
+
+  private confirmDeleteRecipe(recipe: Recipe): void {
     this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: this.translation.translate('settings.recipes.delete.title'),

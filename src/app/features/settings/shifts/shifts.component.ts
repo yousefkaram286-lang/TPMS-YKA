@@ -6,6 +6,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ShiftService } from '../../../core/services/shift.service';
 import { Shift } from '../../../core/models/shift.model';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -289,6 +290,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 export class ShiftsComponent implements OnInit {
   private shiftService = inject(ShiftService);
   private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
 
   shifts: Shift[] = [];
@@ -368,6 +370,7 @@ export class ShiftsComponent implements OnInit {
           next: () => this.loadShifts(),
           error: (err) => {
             console.error('[ShiftsComponent] Deactivate failed:', err);
+            this.snackBar.open(this.translation.translate('settings.shifts.snackbar.deactivateError'), this.translation.translate('common.close'), { duration: 4000 });
           }
         });
       }

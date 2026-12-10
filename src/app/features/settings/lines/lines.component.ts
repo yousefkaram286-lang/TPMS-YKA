@@ -6,6 +6,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { LineService } from '../../../core/services/line.service';
 import { Line } from '../../../core/models/line.model';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -283,6 +284,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
 export class LinesComponent implements OnInit {
   private lineService = inject(LineService);
   private dialog = inject(MatDialog);
+  private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
 
   lines: Line[] = [];
@@ -362,6 +364,7 @@ export class LinesComponent implements OnInit {
           next: () => this.loadLines(),
           error: (err) => {
             console.error('[LinesComponent] Deactivate failed:', err);
+            this.snackBar.open(this.translation.translate('settings.lines.snackbar.deactivateError'), this.translation.translate('common.close'), { duration: 4000 });
           }
         });
       }
