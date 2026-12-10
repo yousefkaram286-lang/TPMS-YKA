@@ -127,7 +127,8 @@ export interface MaterialAggregate {
   material: string;
   unit: string;
   theoreticalQuantity: number | null;
-  actualQuantity: number;
+  /** Null when no record carries an entered quantity: unrecorded is not zero. */
+  actualQuantity: number | null;
   variance: number | null;
   totalCost: number | null;
   /** Report/display-only kg → m³ preview using the configured factor. */
@@ -422,7 +423,7 @@ export class DashboardService {
         const cost = MaterialPresentationUtil.itemCost(item);
         if (existing) {
           existing.theoreticalQuantity = MaterialPresentationUtil.sum([existing.theoreticalQuantity, theoretical]);
-          existing.actualQuantity      += item.actualQuantity || 0;
+          existing.actualQuantity = MaterialPresentationUtil.sum([existing.actualQuantity, item.actualQuantity ?? null]);
           existing.variance = MaterialPresentationUtil.sum([existing.variance, variance]);
           existing.totalCost = MaterialPresentationUtil.sum([existing.totalCost, cost]);
         } else {
@@ -430,7 +431,8 @@ export class DashboardService {
             material:            item.materialName,
             unit:                item.unit,
             theoreticalQuantity: theoretical,
-            actualQuantity:      item.actualQuantity || 0,
+            actualQuantity:      typeof item.actualQuantity === 'number' && Number.isFinite(item.actualQuantity)
+                                   ? item.actualQuantity : null,
             variance:            variance,
             totalCost:           cost,
             cubicMeters:         null,
@@ -442,8 +444,11 @@ export class DashboardService {
 
     const aggregates = Array.from(map.values());
     aggregates.forEach(agg => {
-      const preview = materialVolumePreview(agg.material, agg.unit, agg.actualQuantity,
-        this.conversionFactorByName(agg.material, materialsMaster));
+      // A quantity that was never entered has no volume to convert.
+      const preview = agg.actualQuantity === null
+        ? { cubicMeters: null, status: NOT_APPLICABLE as MaterialVolumePreview['status'] }
+        : materialVolumePreview(agg.material, agg.unit, agg.actualQuantity,
+            this.conversionFactorByName(agg.material, materialsMaster));
       agg.cubicMeters = preview.cubicMeters;
       agg.conversionStatus = preview.status;
     });

@@ -650,7 +650,9 @@ export class ReportDialogComponent {
                     <tr *ngFor="let m of materialAggregates">
                       <td>{{ m.material }}</td>
                       <td class="text-right"><ng-container *ngIf="m.theoreticalQuantity !== null; else unconfiguredMaterial">{{ m.theoreticalQuantity | number:'1.1-1' }} {{ m.unit }}</ng-container></td>
-                      <td class="text-right">{{ m.actualQuantity | number:'1.1-1' }} {{ m.unit }}</td>
+                      <td class="text-right">
+                        <ng-container *ngIf="m.actualQuantity !== null; else unrecordedMaterial">{{ m.actualQuantity | number:'1.1-1' }} {{ m.unit }}</ng-container>
+                      </td>
                       <td class="text-right">
                         <span *ngIf="m.conversionStatus === 'OK'">{{ m.cubicMeters | number:'1.1-2' }} m³</span>
                         <span *ngIf="m.conversionStatus === 'NOT_APPLICABLE'" class="text-muted">{{ translation.translate('materials.status.notApplicable') }}</span>
@@ -664,6 +666,7 @@ export class ReportDialogComponent {
                 </table>
               </div>
               <ng-template #unconfiguredMaterial><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
+              <ng-template #unrecordedMaterial><span class="text-muted">{{ translation.translate('materials.status.notRecorded') }}</span></ng-template>
               <div *ngIf="materialConversionRequired" class="config-required-note">
                 {{ translation.translate('dashboard.materials.conversionNote') }}
               </div>

@@ -1433,4 +1433,5 @@ export const EN: TranslationCatalog = {
   "dashboard.resource.unitCostsMaster": "material cost configuration",
   "materials.status.unconfigured": "Not configured",
   "materials.status.notApplicable": "Not applicable",
+  "materials.status.notRecorded": "Not recorded",
 };

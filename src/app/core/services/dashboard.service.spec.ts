@@ -524,6 +524,23 @@ describe('DashboardService', () => {
     expect(sand?.theoreticalQuantity).toBeNull();
   });
 
+  it('an unentered material quantity stays unrecorded in the aggregates, never zero', () => {
+    const unrecorded = makeMaterial();
+    unrecorded.materials = unrecorded.materials.map(i => ({
+      ...i, perMixActual: null, actualQuantity: null, variance: null, totalCost: null
+    }));
+    const agg = svc.buildMaterialAggregates([unrecorded], MASTER_MATERIALS);
+    expect(agg.length).toBe(4);
+    expect(agg.every(a => a.actualQuantity === null)).toBeTrue();
+    expect(agg.find(a => a.material === 'Sand')?.cubicMeters).toBeNull();
+
+    // A recorded zero is a measurement and must survive as 0.
+    const zeroed = makeMaterial();
+    zeroed.materials = zeroed.materials.map(i => ({ ...i, perMixActual: 0, actualQuantity: 0, totalCost: 0 }));
+    const aggZero = svc.buildMaterialAggregates([zeroed], MASTER_MATERIALS);
+    expect(aggZero.find(a => a.material === 'Sand')?.actualQuantity).toBe(0);
+  });
+
   it('regressions 8+9: Sand/Aggregate kg → m³ use configured conversions', () => {
     const agg = svc.buildMaterialAggregates([makeMaterial()], MASTER_MATERIALS);
     const sand = agg.find(a => a.material === 'Sand');

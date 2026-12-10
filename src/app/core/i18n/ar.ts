@@ -1430,4 +1430,5 @@ export const AR: TranslationCatalog = {
   "dashboard.resource.unitCostsMaster": "إعداد تكاليف الخامات",
   "materials.status.unconfigured": "غير مهيأ",
   "materials.status.notApplicable": "لا ينطبق",
+  "materials.status.notRecorded": "غير مسجل",
 };
