@@ -1,8 +1,8 @@
 // ============================================================
 // TPMS — Theme Service
 // ============================================================
-import { Injectable, signal, effect } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { Injectable, signal, effect, DOCUMENT } from '@angular/core';
+
 import { inject } from '@angular/core';
 
 export type Theme = 'light' | 'dark';
