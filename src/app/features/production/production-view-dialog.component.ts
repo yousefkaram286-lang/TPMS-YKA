@@ -19,10 +19,9 @@ export interface ProductionViewDialogData {
 }
 
 @Component({
-  selector: 'app-production-view-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatButtonModule, MatIconModule, StatusBadgeComponent],
-  template: `
+    selector: 'app-production-view-dialog',
+    imports: [CommonModule, MatDialogModule, MatButtonModule, MatIconModule, StatusBadgeComponent],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title class="dialog-title">
         <mat-icon class="title-icon">precision_manufacturing</mat-icon>
@@ -158,7 +157,7 @@ export interface ProductionViewDialogData {
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { min-width: 520px; max-width: 700px; }
 
     .dialog-title {

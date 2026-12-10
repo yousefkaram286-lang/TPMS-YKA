@@ -11,18 +11,17 @@ import { Material } from '../../../core/models/material.model';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-material-dialog',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    MatDialogModule,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSlideToggleModule
-  ],
-  template: `
+    selector: 'app-material-dialog',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        MatDialogModule,
+        MatButtonModule,
+        MatFormFieldModule,
+        MatInputModule,
+        MatSlideToggleModule
+    ],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ data.material ? translation.translate('settings.materials.dialog.title.edit') : translation.translate('settings.materials.dialog.title.add') }}</h2>
 
@@ -62,7 +61,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
     .dialog-form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 350px; }
     .form-group { display: flex; flex-direction: column; gap: var(--space-1); }

@@ -33,22 +33,21 @@ import { MasterDataUtil } from '../../core/utils/master-data.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
 
 @Component({
-  selector: 'app-production',
-  standalone: true,
-  imports: [
-    CommonModule, 
-    ReactiveFormsModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDatepickerModule,
-    MatNativeDateModule,
-    MatDialogModule,
-    PageHeaderComponent, 
-    EmptyStateComponent
-  ],
-  template: `
+    selector: 'app-production',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDatepickerModule,
+        MatNativeDateModule,
+        MatDialogModule,
+        PageHeaderComponent,
+        EmptyStateComponent
+    ],
+    template: `
     <div class="production-container">
       <app-page-header
         [title]="translation.translate('production.title')"
@@ -385,7 +384,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       animation: fadeSlideUp 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) both;

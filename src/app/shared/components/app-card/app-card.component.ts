@@ -5,10 +5,9 @@ import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
-  selector: 'app-card',
-  standalone: true,
-  imports: [CommonModule],
-  template: `
+    selector: 'app-card',
+    imports: [CommonModule],
+    template: `
     <div class="card" [class.card--hoverable]="hoverable" [class.card--flat]="flat" [class.card--compact]="compact">
       <div *ngIf="title || headerSlot" class="card__header">
         <div class="card__header-left">
@@ -27,7 +26,7 @@ import { CommonModule } from '@angular/common';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .card {
       background: var(--surface);
       border-radius: var(--radius-xl);
@@ -94,7 +93,7 @@ import { CommonModule } from '@angular/common';
         box-shadow: var(--shadow-lg), 0 16px 40px rgba(0, 0, 0, 0.4);
       }
     }
-  `],
+  `]
 })
 export class AppCardComponent {
   @Input() title?:     string;

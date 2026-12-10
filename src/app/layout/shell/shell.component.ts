@@ -28,10 +28,9 @@ import { HeaderComponent } from '../header/header.component';
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
-  selector: 'app-shell',
-  standalone: true,
-  imports: [CommonModule, RouterModule, MatSidenavModule, Dir, SidebarComponent, HeaderComponent],
-  template: `
+    selector: 'app-shell',
+    imports: [CommonModule, RouterModule, MatSidenavModule, Dir, SidebarComponent, HeaderComponent],
+    template: `
     <div class="app-container" [class.is-mobile]="isMobile">
       
       <!-- Desktop Layout -->
@@ -82,7 +81,7 @@ import { TranslationService } from '../../core/services/translation.service';
 
     </div>
   `,
-  styles: [`
+    styles: [`
     .app-container {
       display: flex;
       height: 100vh;
@@ -135,7 +134,7 @@ import { TranslationService } from '../../core/services/translation.service';
       width: var(--sidebar-width);
       border-right: none;
     }
-  `],
+  `]
 })
 export class ShellComponent implements OnInit, OnDestroy {
   isMobile = false;

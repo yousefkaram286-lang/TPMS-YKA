@@ -13,10 +13,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-language-switcher',
-  standalone: true,
-  imports: [CommonModule, MatIconModule, MatTooltipModule],
-  template: `
+    selector: 'app-language-switcher',
+    imports: [CommonModule, MatIconModule, MatTooltipModule],
+    template: `
     <button
       class="lang-switcher"
       [matTooltip]="translation.translate('language.switch')"
@@ -28,8 +27,8 @@ import { TranslationService } from '../../../core/services/translation.service';
       <span class="lang-switcher__label">{{ translation.isArabic() ? 'EN' : 'ع' }}</span>
     </button>
   `,
-  styles: [
-    `
+    styles: [
+        `
       .lang-switcher {
         display: inline-flex;
         align-items: center;
@@ -60,7 +59,7 @@ import { TranslationService } from '../../../core/services/translation.service';
         text-align: center;
       }
     `,
-  ],
+    ]
 })
 export class LanguageSwitcherComponent {
   readonly translation = inject(TranslationService);

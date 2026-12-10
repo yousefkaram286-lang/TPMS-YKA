@@ -9,10 +9,9 @@ import { TranslationService } from '../../core/services/translation.service';
 import { MaterialRecord } from '../../core/models/material-record.model';
 
 @Component({
-  selector: 'app-materials-details-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatButtonModule, MatTableModule],
-  template: `
+    selector: 'app-materials-details-dialog',
+    imports: [CommonModule, MatDialogModule, MatButtonModule, MatTableModule],
+    template: `
     <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('materials.view.title') }}</h2>
@@ -113,7 +112,7 @@ import { MaterialRecord } from '../../core/models/material-record.model';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .details-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);

@@ -19,21 +19,20 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-recipes',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    ReactiveFormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatSelectModule,
-    MatDialogModule,
-    MatSnackBarModule,
-    EmptyStateComponent
-  ],
-  template: `
+    selector: 'app-recipes',
+    imports: [
+        CommonModule,
+        FormsModule,
+        ReactiveFormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatSelectModule,
+        MatDialogModule,
+        MatSnackBarModule,
+        EmptyStateComponent
+    ],
+    template: `
     <div class="settings-section tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
         <div class="section-title">
@@ -132,7 +131,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .settings-section { display: flex; flex-direction: column; gap: var(--space-6); height: 100%; }
     .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4); background: var(--surface); padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); }
     .section-title h2 { margin: 0 0 var(--space-1) 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); color: var(--text-primary); }
@@ -333,10 +332,9 @@ export class RecipesComponent implements OnInit {
 }
 
 @Component({
-  selector: 'app-recipe-dialog',
-  standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatIconModule],
-  template: `
+    selector: 'app-recipe-dialog',
+    imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatIconModule],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ data.recipe ? translation.translate('settings.recipes.dialog.title.edit') : translation.translate('settings.recipes.dialog.title.add') }}</h2>
       <mat-dialog-content>
@@ -405,7 +403,7 @@ export class RecipesComponent implements OnInit {
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
 
     .dialog-form { display: flex; flex-direction: column; gap: var(--space-4); }

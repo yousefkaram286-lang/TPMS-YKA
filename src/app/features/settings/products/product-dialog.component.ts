@@ -9,16 +9,15 @@ import { ProductService } from '../../../core/services/product.service';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-product-dialog',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    MatDialogModule,
-    MatButtonModule,
-    MatIconModule
-  ],
-  template: `
+    selector: 'app-product-dialog',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        MatDialogModule,
+        MatButtonModule,
+        MatIconModule
+    ],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <div class="dialog-header">
         <h2 mat-dialog-title>{{ isEditMode ? translation.translate('settings.products.dialog.title.edit') : translation.translate('settings.products.dialog.title.add') }}</h2>
@@ -191,7 +190,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper {
       display: flex;
       flex-direction: column;

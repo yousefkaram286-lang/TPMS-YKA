@@ -31,25 +31,24 @@ import { SubmissionGuard } from '../../core/utils/production.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
 
 @Component({
-  selector: 'app-output-release',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDatepickerModule,
-    MatNativeDateModule,
-    MatSelectModule,
-    MatDialogModule,
-    MatSortModule,
-    MatTooltipModule,
-    PageHeaderComponent,
-    EmptyStateComponent,
-  ],
-  template: `
+    selector: 'app-output-release',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDatepickerModule,
+        MatNativeDateModule,
+        MatSelectModule,
+        MatDialogModule,
+        MatSortModule,
+        MatTooltipModule,
+        PageHeaderComponent,
+        EmptyStateComponent,
+    ],
+    template: `
     <div class="output-container">
       <app-page-header
         [title]="translation.translate('outputRelease.title')"
@@ -302,7 +301,7 @@ import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDat
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       animation: fadeSlideUp 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) both;

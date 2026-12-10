@@ -13,10 +13,9 @@ export interface Breadcrumb {
 }
 
 @Component({
-  selector: 'app-page-header',
-  standalone: true,
-  imports: [TranslatePipe, CommonModule, MatIconModule, RouterModule],
-  template: `
+    selector: 'app-page-header',
+    imports: [TranslatePipe, CommonModule, MatIconModule, RouterModule],
+    template: `
     <div class="page-header">
       <div class="page-header__content">
         <div class="page-header__meta">
@@ -45,7 +44,7 @@ export interface Breadcrumb {
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .page-header {
       margin-bottom: var(--space-8);
 
@@ -139,7 +138,7 @@ export interface Breadcrumb {
         }
       }
     }
-  `],
+  `]
 })
 export class PageHeaderComponent {
   @Input() title:       string       = '';

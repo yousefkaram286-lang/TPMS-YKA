@@ -9,10 +9,9 @@ export type BadgeVariant = 'success' | 'warning' | 'error' | 'info' | 'neutral' 
 export type BadgeSize    = 'sm' | 'md' | 'lg';
 
 @Component({
-  selector: 'app-status-badge',
-  standalone: true,
-  imports: [CommonModule, MatIconModule],
-  template: `
+    selector: 'app-status-badge',
+    imports: [CommonModule, MatIconModule],
+    template: `
     <span
       class="badge"
       [class]="'badge--' + variant + ' badge--' + size"
@@ -22,7 +21,7 @@ export type BadgeSize    = 'sm' | 'md' | 'lg';
       {{ label }}
     </span>
   `,
-  styles: [`
+    styles: [`
     .badge {
       display: inline-flex;
       align-items: center;
@@ -68,7 +67,7 @@ export type BadgeSize    = 'sm' | 'md' | 'lg';
       &--primary { background: rgba(99, 102, 241, 0.15); color: #6366F1;      }
       &--neutral { background: var(--surface-alt);    color: var(--text-secondary);}
     }
-  `],
+  `]
 })
 export class StatusBadgeComponent {
   @Input() label:   string        = '';

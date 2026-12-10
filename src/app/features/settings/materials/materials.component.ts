@@ -15,19 +15,18 @@ import { Material } from '../../../core/models/material.model';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-settings-materials',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDialogModule,
-    MatSnackBarModule,
-    EmptyStateComponent
-  ],
-  template: `
+    selector: 'app-settings-materials',
+    imports: [
+        CommonModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDialogModule,
+        MatSnackBarModule,
+        EmptyStateComponent
+    ],
+    template: `
     <div class="settings-section tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
         <div class="header-text">
@@ -105,7 +104,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </app-empty-state>
     </div>
   `,
-  styles: [`
+    styles: [`
     .settings-section { display: flex; flex-direction: column; gap: var(--space-6); }
     .section-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
     .header-text h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--text-primary); }

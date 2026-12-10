@@ -13,11 +13,10 @@ import { TranslationService } from '../../core/services/translation.service';
 import { User } from '../../core/models/user.model';
 
 @Component({
-  selector: 'app-user-management',
-  standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, MatIconModule, PageHeaderComponent, AppCardComponent, EmptyStateComponent],
-  templateUrl: './user-management.component.html',
-  styleUrls: ['./user-management.component.scss'],
+    selector: 'app-user-management',
+    imports: [CommonModule, ReactiveFormsModule, MatIconModule, PageHeaderComponent, AppCardComponent, EmptyStateComponent],
+    templateUrl: './user-management.component.html',
+    styleUrls: ['./user-management.component.scss']
 })
 export class UserManagementComponent implements OnInit {
   private fb = inject(FormBuilder);

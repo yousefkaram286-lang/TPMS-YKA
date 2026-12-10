@@ -6,10 +6,9 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
-  selector: 'app-settings',
-  standalone: true,
-  imports: [CommonModule, RouterModule, PageHeaderComponent, MatTabsModule],
-  template: `
+    selector: 'app-settings',
+    imports: [CommonModule, RouterModule, PageHeaderComponent, MatTabsModule],
+    template: `
     <div class="settings-container tpms-dir" [attr.dir]="translation.dir()">
       <app-page-header
         [title]="translation.translate('settings.title')"
@@ -34,7 +33,7 @@ import { TranslationService } from '../../core/services/translation.service';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       height: 100%;

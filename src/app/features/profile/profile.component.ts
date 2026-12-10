@@ -20,10 +20,9 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
 }
 
 @Component({
-  selector: 'app-profile',
-  standalone: true,
-  imports: [TranslatePipe, CommonModule, ReactiveFormsModule, MatIconModule, PageHeaderComponent, AppCardComponent, UserAvatarComponent],
-  template: `
+    selector: 'app-profile',
+    imports: [TranslatePipe, CommonModule, ReactiveFormsModule, MatIconModule, PageHeaderComponent, AppCardComponent, UserAvatarComponent],
+    template: `
     <div class="profile-page page-content">
       <app-page-header
         [title]="'profile.title' | translate"
@@ -158,7 +157,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       animation: fadeSlideUp 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) both;

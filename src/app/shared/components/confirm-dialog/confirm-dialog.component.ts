@@ -15,10 +15,9 @@ export interface ConfirmDialogData {
 }
 
 @Component({
-  selector: 'app-confirm-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatIconModule],
-  template: `
+    selector: 'app-confirm-dialog',
+    imports: [CommonModule, MatDialogModule, MatIconModule],
+    template: `
     <div class="confirm-dialog">
       <div class="confirm-dialog__header" [class]="'confirm-dialog__header--' + (data.variant || 'info')">
         <div class="confirm-dialog__icon">
@@ -44,7 +43,7 @@ export interface ConfirmDialogData {
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .confirm-dialog {
       min-width: 360px;
       max-width: 480px;
@@ -106,7 +105,7 @@ export interface ConfirmDialogData {
         &--info .confirm-dialog__icon { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
       }
     }
-  `],
+  `]
 })
 export class ConfirmDialogComponent {
   iconMap: Record<string, string> = {

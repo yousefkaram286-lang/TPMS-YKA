@@ -55,22 +55,21 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
 ];
 
 @Component({
-  selector: 'app-materials',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDatepickerModule,
-    MatNativeDateModule,
-    MatDialogModule,
-    PageHeaderComponent,
-    EmptyStateComponent
-  ],
-  template: `
+    selector: 'app-materials',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDatepickerModule,
+        MatNativeDateModule,
+        MatDialogModule,
+        PageHeaderComponent,
+        EmptyStateComponent
+    ],
+    template: `
     <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="materials-container">
       <app-page-header
@@ -287,7 +286,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       animation: fadeSlideUp 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) both;

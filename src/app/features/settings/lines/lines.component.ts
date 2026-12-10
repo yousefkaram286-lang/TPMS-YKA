@@ -14,19 +14,18 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-lines',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDialogModule,
-    EmptyStateComponent,
-    StatusBadgeComponent
-  ],
-  template: `
+    selector: 'app-lines',
+    imports: [
+        CommonModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDialogModule,
+        EmptyStateComponent,
+        StatusBadgeComponent
+    ],
+    template: `
     <div class="settings-section tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
         <div class="section-title">
@@ -118,7 +117,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .settings-section {
       display: flex;
       flex-direction: column;
@@ -356,10 +355,9 @@ export class LinesComponent implements OnInit {
 }
 
 @Component({
-  selector: 'app-line-dialog',
-  standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule],
-  template: `
+    selector: 'app-line-dialog',
+    imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ data ? translation.translate('settings.lines.dialog.title.edit') : translation.translate('settings.lines.dialog.title.add') }}</h2>
       <mat-dialog-content>
@@ -386,7 +384,7 @@ export class LinesComponent implements OnInit {
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
 
     .dialog-form {

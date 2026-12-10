@@ -7,10 +7,9 @@ import { OutputRelease } from '../../core/models/output-release.model';
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
-  selector: 'app-output-release-details-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatButtonModule, MatIconModule],
-  template: `
+    selector: 'app-output-release-details-dialog',
+    imports: [CommonModule, MatDialogModule, MatButtonModule, MatIconModule],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('outputRelease.details.title') }}</h2>
       <mat-dialog-content>
@@ -69,7 +68,7 @@ import { TranslationService } from '../../core/services/translation.service';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .legacy-banner {
       display: flex;
       align-items: flex-start;

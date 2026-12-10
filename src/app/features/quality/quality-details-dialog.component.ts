@@ -8,10 +8,9 @@ import { QualityTest, QualitySample } from '../../core/models/quality-test.model
 import { QualityCalculationUtil } from '../../core/utils/quality-calculation.util';
 
 @Component({
-  selector: 'app-quality-details-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatButtonModule, StatusBadgeComponent],
-  template: `
+    selector: 'app-quality-details-dialog',
+    imports: [CommonModule, MatDialogModule, MatButtonModule, StatusBadgeComponent],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('quality.view.title') }}</h2>
       <mat-dialog-content>
@@ -130,7 +129,7 @@ import { QualityCalculationUtil } from '../../core/utils/quality-calculation.uti
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .details-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);

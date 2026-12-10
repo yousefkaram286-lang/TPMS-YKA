@@ -15,15 +15,14 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
-  selector: 'app-sidebar',
-  standalone: true,
-  imports: [
-    CommonModule, RouterModule, RouterLinkActive,
-    MatIconModule, MatTooltipModule, MatRippleModule,
-    UserAvatarComponent, StatusBadgeComponent,
-  ],
-  templateUrl: './sidebar.component.html',
-  styleUrls: ['./sidebar.component.scss'],
+    selector: 'app-sidebar',
+    imports: [
+        CommonModule, RouterModule, RouterLinkActive,
+        MatIconModule, MatTooltipModule, MatRippleModule,
+        UserAvatarComponent, StatusBadgeComponent,
+    ],
+    templateUrl: './sidebar.component.html',
+    styleUrls: ['./sidebar.component.scss']
 })
 export class SidebarComponent {
   @Input()  collapsed = false;

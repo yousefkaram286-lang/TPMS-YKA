@@ -14,16 +14,15 @@ import { forkJoin } from 'rxjs';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-product-machine-dialog',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    MatDialogModule,
-    MatButtonModule,
-    MatIconModule
-  ],
-  template: `
+    selector: 'app-product-machine-dialog',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        MatDialogModule,
+        MatButtonModule,
+        MatIconModule
+    ],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <div class="dialog-header">
         <h2 mat-dialog-title>{{ isEditMode ? translation.translate('settings.productionConfig.dialog.title.edit') : translation.translate('settings.productionConfig.dialog.title.add') }}</h2>
@@ -100,7 +99,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
 
     .dialog-header {

@@ -7,10 +7,9 @@ import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 
 @Component({
-  selector: 'app-empty-state',
-  standalone: true,
-  imports: [TranslatePipe, CommonModule, MatIconModule],
-  template: `
+    selector: 'app-empty-state',
+    imports: [TranslatePipe, CommonModule, MatIconModule],
+    template: `
     <div class="empty-state" [class.empty-state--page]="isPage">
       <div class="empty-state__icon-wrap" [class]="'empty-state__icon-wrap--' + variant">
         <mat-icon class="empty-state__icon">{{ icon }}</mat-icon>
@@ -25,7 +24,7 @@ import { MatIconModule } from '@angular/material/icon';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .empty-state {
       display: flex;
       flex-direction: column;
@@ -121,7 +120,7 @@ import { MatIconModule } from '@angular/material/icon';
         .empty-state__icon-wrap--neutral & { color: var(--text-secondary); }
       }
     }
-  `],
+  `]
 })
 export class EmptyStateComponent {
   @Input() icon:        string  = 'inbox';

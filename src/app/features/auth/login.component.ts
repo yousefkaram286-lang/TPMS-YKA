@@ -17,10 +17,9 @@ import { TranslationService } from '../../core/services/translation.service';
 import { LanguageSwitcherComponent } from '../../shared/components/language-switcher/language-switcher.component';
 
 @Component({
-  selector: 'app-login',
-  standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, MatIconModule, Dir, LanguageSwitcherComponent],
-  template: `
+    selector: 'app-login',
+    imports: [CommonModule, ReactiveFormsModule, RouterModule, MatIconModule, Dir, LanguageSwitcherComponent],
+    template: `
     <div class="login-page tpms-dir" [dir]="translation.dir()">
       <div class="aurora aurora--1"></div>
       <div class="aurora aurora--2"></div>
@@ -155,7 +154,7 @@ import { LanguageSwitcherComponent } from '../../shared/components/language-swit
       </div>
     </div>
   `,
-  styleUrls: ['./login.component.scss'],
+    styleUrls: ['./login.component.scss']
 })
 export class LoginComponent {
   private fb = inject(FormBuilder);

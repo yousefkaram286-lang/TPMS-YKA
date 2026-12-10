@@ -32,25 +32,24 @@ import { SubmissionGuard } from '../../core/utils/production.util';
 import { forkJoin } from 'rxjs';
 
 @Component({
-  selector: 'app-quality',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDatepickerModule,
-    MatNativeDateModule,
-    MatSelectModule,
-    MatDialogModule,
-    MatSortModule,
-    PageHeaderComponent,
-    EmptyStateComponent,
-    StatusBadgeComponent
-  ],
-  template: `
+    selector: 'app-quality',
+    imports: [
+        CommonModule,
+        ReactiveFormsModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDatepickerModule,
+        MatNativeDateModule,
+        MatSelectModule,
+        MatDialogModule,
+        MatSortModule,
+        PageHeaderComponent,
+        EmptyStateComponent,
+        StatusBadgeComponent
+    ],
+    template: `
     <div class="quality-container">
       <app-page-header
         [title]="translation.translate('quality.title')"
@@ -331,7 +330,7 @@ import { forkJoin } from 'rxjs';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     :host {
       display: block;
       animation: fadeSlideUp 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) both;

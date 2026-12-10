@@ -6,10 +6,9 @@ import { CommonModule } from '@angular/common';
 import { User } from '../../../core/models/user.model';
 
 @Component({
-  selector: 'app-user-avatar',
-  standalone: true,
-  imports: [CommonModule],
-  template: `
+    selector: 'app-user-avatar',
+    imports: [CommonModule],
+    template: `
     <div
       class="avatar"
       [class]="'avatar avatar--' + size"
@@ -19,7 +18,7 @@ import { User } from '../../../core/models/user.model';
       <span class="avatar__initials">{{ initials }}</span>
     </div>
   `,
-  styles: [`
+    styles: [`
     .avatar {
       display: flex;
       align-items: center;

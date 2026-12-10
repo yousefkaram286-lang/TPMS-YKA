@@ -17,21 +17,20 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-machines',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    ReactiveFormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatSelectModule,
-    MatDialogModule,
-    EmptyStateComponent,
-    StatusBadgeComponent
-  ],
-  template: `
+    selector: 'app-machines',
+    imports: [
+        CommonModule,
+        FormsModule,
+        ReactiveFormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatSelectModule,
+        MatDialogModule,
+        EmptyStateComponent,
+        StatusBadgeComponent
+    ],
+    template: `
     <div class="settings-section tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
         <div class="section-title">
@@ -128,7 +127,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .settings-section {
       display: flex;
       flex-direction: column;
@@ -391,10 +390,9 @@ export class MachinesComponent implements OnInit {
 }
 
 @Component({
-  selector: 'app-machine-dialog',
-  standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatSelectModule],
-  template: `
+    selector: 'app-machine-dialog',
+    imports: [CommonModule, FormsModule, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatSelectModule],
+    template: `
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ data.machine ? translation.translate('settings.machines.dialog.title.edit') : translation.translate('settings.machines.dialog.title.add') }}</h2>
       <mat-dialog-content>
@@ -429,7 +427,7 @@ export class MachinesComponent implements OnInit {
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .dialog-wrapper { display: flex; flex-direction: column; }
 
     .dialog-form {

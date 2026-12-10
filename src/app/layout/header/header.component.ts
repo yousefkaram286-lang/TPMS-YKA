@@ -16,10 +16,9 @@ import { LanguageSwitcherComponent } from '../../shared/components/language-swit
 import { TranslationService } from '../../core/services/translation.service';
 
 @Component({
-  selector: 'app-header',
-  standalone: true,
-  imports: [CommonModule, MatIconModule, MatMenuModule, MatDividerModule, MatTooltipModule, UserAvatarComponent, RouterModule, LanguageSwitcherComponent],
-  template: `
+    selector: 'app-header',
+    imports: [CommonModule, MatIconModule, MatMenuModule, MatDividerModule, MatTooltipModule, UserAvatarComponent, RouterModule, LanguageSwitcherComponent],
+    template: `
     <header class="header">
       <div class="header__left">
         <button
@@ -96,7 +95,7 @@ import { TranslationService } from '../../core/services/translation.service';
       </div>
     </header>
   `,
-  styleUrls: ['./header.component.scss'],
+    styleUrls: ['./header.component.scss']
 })
 export class HeaderComponent {
   @Input() isMobile = false;

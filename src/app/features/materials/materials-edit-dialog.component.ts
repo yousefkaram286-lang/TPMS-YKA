@@ -10,10 +10,9 @@ import { MaterialRecord, MaterialTransactionItem } from '../../core/models/mater
 import { MaterialsService } from '../../core/services/materials.service';
 
 @Component({
-  selector: 'app-materials-edit-dialog',
-  standalone: true,
-  imports: [CommonModule, MatDialogModule, MatButtonModule, ReactiveFormsModule],
-  template: `
+    selector: 'app-materials-edit-dialog',
+    imports: [CommonModule, MatDialogModule, MatButtonModule, ReactiveFormsModule],
+    template: `
     <ng-template #notConfigured><span class="text-muted">{{ translation.translate('materials.status.unconfigured') }}</span></ng-template>
     <div class="dialog-wrapper tpms-dir" [attr.dir]="translation.dir()">
       <h2 mat-dialog-title>{{ translation.translate('materials.edit.title') }}</h2>
@@ -83,7 +82,7 @@ import { MaterialsService } from '../../core/services/materials.service';
       </mat-dialog-actions>
     </div>
   `,
-  styles: [`
+    styles: [`
     .info-banner {
       background: var(--info-light);
       color: var(--accent-dark);

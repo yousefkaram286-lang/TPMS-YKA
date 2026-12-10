@@ -27,10 +27,9 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
 type Step = 'email' | 'reset' | 'success';
 
 @Component({
-  selector: 'app-forgot-password',
-  standalone: true,
-  imports: [LanguageSwitcherComponent, TranslatePipe, CommonModule, ReactiveFormsModule, RouterModule, MatIconModule, Dir],
-  template: `
+    selector: 'app-forgot-password',
+    imports: [LanguageSwitcherComponent, TranslatePipe, CommonModule, ReactiveFormsModule, RouterModule, MatIconModule, Dir],
+    template: `
     <div class="login-page tpms-dir" [dir]="translation.dir()">
       <div class="login-split">
 
@@ -220,8 +219,8 @@ type Step = 'email' | 'reset' | 'success';
       </div>
     </div>
   `,
-  styleUrls: ['../auth/login.component.scss'],
-  styles: [`
+    styleUrls: ['../auth/login.component.scss'],
+    styles: [`
     .fp-back {
       margin-bottom: var(--space-6);
     }

@@ -415,24 +415,23 @@ export class ReportDialogComponent {
 // ─── Dashboard Component ──────────────────────────────────────────────────────
 
 @Component({
-  selector: 'app-dashboard',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    RouterModule,
-    PageHeaderComponent,
-    AppCardComponent,
-    StatusBadgeComponent,
-    EmptyStateComponent,
-    MatButtonModule,
-    MatIconModule,
-    MatSelectModule,
-    MatDialogModule,
-    MatFormFieldModule,
-    MatInputModule
-  ],
-  template: `
+    selector: 'app-dashboard',
+    imports: [
+        CommonModule,
+        FormsModule,
+        RouterModule,
+        PageHeaderComponent,
+        AppCardComponent,
+        StatusBadgeComponent,
+        EmptyStateComponent,
+        MatButtonModule,
+        MatIconModule,
+        MatSelectModule,
+        MatDialogModule,
+        MatFormFieldModule,
+        MatInputModule
+    ],
+    template: `
     <!-- Page Header with Download button -->
     <app-page-header
       [title]="translation.translate('dashboard.title')"
@@ -810,7 +809,7 @@ export class ReportDialogComponent {
       </div><!-- /dashboard-content -->
     </div><!-- /dashboard-container -->
   `,
-  styles: [`
+    styles: [`
     .dashboard-container {
       max-width: 1280px;
       margin: 0 auto;

@@ -15,19 +15,18 @@ import { ProductDialogComponent } from './product-dialog.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
 @Component({
-  selector: 'app-products',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    MatTableModule,
-    MatIconModule,
-    MatButtonModule,
-    MatDialogModule,
-    EmptyStateComponent,
-    StatusBadgeComponent
-  ],
-  template: `
+    selector: 'app-products',
+    imports: [
+        CommonModule,
+        FormsModule,
+        MatTableModule,
+        MatIconModule,
+        MatButtonModule,
+        MatDialogModule,
+        EmptyStateComponent,
+        StatusBadgeComponent
+    ],
+    template: `
     <div class="settings-section tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
         <div class="section-title">
@@ -171,7 +170,7 @@ import { TranslationService } from '../../../core/services/translation.service';
       </div>
     </div>
   `,
-  styles: [`
+    styles: [`
     .settings-section {
       display: flex;
       flex-direction: column;
