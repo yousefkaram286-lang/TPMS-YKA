@@ -269,6 +269,7 @@ export class ReportService {
     p: ReportParams,
     fonts: typeof import('../utils/pdf-arabic-font')
   ): jsPDF {
+    this.footerPages.clear();
     const landscape = p.type === 'daily' || p.type === 'monthly' || p.type === 'quality';
     const Pdf = this.pdf!;
     const doc = new Pdf({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
@@ -288,6 +289,16 @@ export class ReportService {
       case 'daily':      this.buildPdfDaily(doc, p); break;
       case 'monthly':    this.buildPdfMonthly(doc, p); break;
     }
+
+    // A page without a table (an empty report, or a section that ended on a page
+    // of its own) never reached the table layer's footer hook, so it had no
+    // footer or page number. Stamp every page that does not have one.
+    for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+      if (this.footerPages.has(page)) continue;
+      doc.setPage(page);
+      this.addPageFooter(doc, page);
+    }
+    this.footerPages.clear();
 
     return doc;
   }
@@ -765,7 +776,10 @@ export class ReportService {
 
   // ─── PDF Footer ────────────────────────────────────────────────────────────
 
+  private footerPages = new Set<number>();
+
   private addPageFooter(doc: jsPDF, pageNumber: number): void {
+    this.footerPages.add(pageNumber);
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
 

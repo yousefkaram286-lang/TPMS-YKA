@@ -346,6 +346,21 @@ describe('ReportService', () => {
     });
   });
 
+  describe('PDF footer on every page', () => {
+    it('stamps the footer and page number on a report that has no table at all', () => {
+      const spy = spyOn<any>(svc, 'addPageFooter').and.callThrough();
+      for (const language of ['en', 'ar'] as const) {
+        TestBed.inject(TranslationService).setLanguage(language);
+        for (const type of ['production', 'quality'] as const) {
+          spy.calls.reset();
+          const doc = (svc as any).buildPdfDoc(buildParams({ type, productions: [], sessions: [], releases: [], materials: [], qualityTests: [] }), fonts);
+          const pages = spy.calls.allArgs().map((a: any[]) => a[1]);
+          expect(pages).withContext(language + '/' + type).toEqual(Array.from({ length: doc.getNumberOfPages() }, (_, i) => i + 1));
+        }
+      }
+    });
+  });
+
   describe('QUALITY PDF LANDSCAPE LAYOUT', () => {
     it('quality PDF opens in LANDSCAPE (297 × 210 mm)', async () => {
       const doc = await (svc as any).buildPdfDoc(buildParams({ type: 'quality' }), fonts);
