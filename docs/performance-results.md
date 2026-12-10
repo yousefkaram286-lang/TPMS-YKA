@@ -66,3 +66,67 @@ constraint, no formula, no stored value.
 Apply it only after the date-filter change, when the measurements show it helps.
 On the numbers above it is worth having for the aggregate (6x at 500k) and the
 paged read (23x at 500k), and it is close to irrelevant for a full table read.
+
+---
+
+# Second pass: the Dashboard now reads only the selected range
+
+`DashboardService.loadAll(range)` passes the period down to the five period
+services, which filter in the database (`.gte(from).lte(to)`) and read the result in
+1000-row pages (`fetchAllRows`, `core/utils/fetch-all.util.ts`). The master tables
+are small and are still read whole. `filterData`, every KPI and every factory rule
+are unchanged code operating on the same rows.
+
+## Why pages, and not just a filtered query
+
+Supabase/PostgREST caps a response at a default number of rows. A filtered query
+that asks for "everything in the range" can therefore come back truncated, and any
+total computed from it would be wrong without any error. `fetchAllRows` walks the
+query in pages until a page comes back short, and throws rather than returning a
+partial set if the row count passes a 500,000-row ceiling.
+
+## A real defect this found
+
+Paging on a non-unique sort key (`order by date desc` alone) repeated rows between
+pages. At 500,000 rows, summing the paged result gave 2,043,635 presses and
+21,458,167.5 produced, while the database's own aggregate said 2,043,425 and
+21,455,962.5 — 210 presses and 2,205 units of production that do not exist. Adding a
+unique tiebreaker (`order by date desc, id asc`) made the paged totals identical to
+the SQL aggregate. Every period query now orders by its date column **and id**.
+
+## Before / after on the same harness and data (median of 3 runs)
+
+`staging/perf/bench-after.mjs`: the old read (`select * from productions`, no filter)
+versus what the Dashboard issues now (30-day range, 1000-row pages until a short
+page).
+
+| rows in table | old full read | new ranged, paged read | speed-up | rows transferred | pages |
+| --- | --- | --- | --- | --- | --- |
+| 1,000 | 19 ms | 2 ms | 9.5x | 59 | 1 |
+| 10,000 | 131 ms | 7 ms | 18.7x | 419 | 1 |
+| 50,000 | 650 ms | 37 ms | 17.6x | 2,069 | 3 |
+| 100,000 | 1,246 ms | 89 ms | 14x | 4,109 | 5 |
+| 500,000 | 6,625 ms | 1,082 ms | 6.1x | 20,549 | 21 |
+
+The gain shrinks as the table grows because the amount of *data in the period*
+grows with the table in this synthetic set (every row is spread over 24 months, so a
+30-day window holds more rows at 500k). In a real factory the period holds roughly
+the same number of rows whatever the archive size, so the 500k row is the
+conservative case, not the typical one.
+
+## KPI equality, checked by value
+
+At 500,000 rows, summing the rows the Dashboard now receives (20,549 rows in the
+30-day range) reproduces the database's own aggregate exactly: produced
+21,455,962.5 and presses 2,043,425, equal to the SQL sums. `filterData`, `calcStats`
+and every report formula are unchanged.
+
+## Not comparable, and not measured
+
+- These are database timings in-process: no network, no PostgREST, no JSON, no
+  Angular rendering. They are not browser or end-to-end numbers.
+- Medians of three runs, no P95 (three samples do not support one).
+- Only the productions table was measured end to end; the other four period tables
+  now use the same code path but were not separately benchmarked.
+- Reports, Production History, Material History, Quality History, Output Release
+  History and Notifications have **not** been changed or re-measured yet.

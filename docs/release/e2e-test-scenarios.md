@@ -19,6 +19,17 @@ unit test standing in for an end-to-end run.
 | 11 | Persistence after page reload | Browser | PASS (same run as #1) | See #1 |
 | 12 | PDF matched to the saved records | Browser export + the app's own store, same range | PASS for English Production: store 56 rows, produced 282,226, presses 7,476; PDF cards and summary print 282,226 / 7,476; four 9 Dec rows match field by field (10.5/80/840, 64/85/5,440, 10.5/91/955.5, 64/96/6,144) | One report type, one range, one dataset. Arabic and the other five types were not value-matched |
 
+## Calculation integrity after the read-architecture change
+
+The Dashboard now loads only the selected period, in pages. Proof that the numbers
+did not move: at 500,000 production rows the rows the Dashboard receives sum to
+21,455,962.5 produced and 2,043,425 presses, identical to the database's own
+aggregate; `filterData`, `calcStats` and every report formula are unchanged. No KPI,
+total, cost, quality figure or factory rule (efficiency, 390-minute base) was
+touched. A defect found on the way — offset paging on a non-unique sort key
+repeating rows and inflating totals by 210 presses — is fixed and covered by
+`fetch-all.util.spec.ts` and the ordering change.
+
 ## Still to run (in priority order)
 
 1. Arabic reports and the other five types value-matched against the store.
