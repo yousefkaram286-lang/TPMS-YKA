@@ -29,12 +29,12 @@ export const routes: Routes = [
       { path: 'quality', component: QualityComponent, canActivate: [permissionGuard('quality:view')], data: { rtl: true } },
       { path: 'reports', loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent), canActivate: [permissionGuard('reports:view')], data: { rtl: true } },
       { path: 'profile', loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent), data: { rtl: true } },
-      { path: 'users', loadComponent: () => import('./features/users/user-management.component').then(m => m.UserManagementComponent), canActivate: [permissionGuard('users:view')], data: { rtl: true } },
+      { path: 'users', loadComponent: () => import('./features/users/user-management.component').then(m => m.UserManagementComponent), canActivate: [permissionGuard('users:view')], data: { rtl: true, permission: 'users:view' } },
       {
         path: 'settings',
         loadChildren: () => import('./features/settings/settings.routes').then(m => m.SETTINGS_ROUTES),
         canActivate: [permissionGuard('settings:view')],
-        data: { rtl: true }
+        data: { rtl: true, permission: 'settings:view' }
       },
       { path: 'forbidden', component: ForbiddenComponent, data: { rtl: true } },
       { path: '**', component: NotFoundComponent, data: { rtl: true } }
