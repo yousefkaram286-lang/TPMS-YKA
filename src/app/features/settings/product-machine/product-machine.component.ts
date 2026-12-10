@@ -300,6 +300,8 @@ export class ProductMachineComponent implements OnInit {
   
   productMap = new Map<string, string>();
   machineMap = new Map<string, string>();
+  /** The rate a product carries itself, used to say what a delete leaves behind. */
+  private productRateMap = new Map<string, number>();
   
   loading = true;
   /** Set when the read failed: the table must not read as "no records". */
@@ -322,7 +324,13 @@ export class ProductMachineComponent implements OnInit {
       this.configService.getAll()
     ]).subscribe({
       next: ([products, machines, configs]) => {
-        products.forEach(p => this.productMap.set(p.id, p.name));
+        products.forEach(p => {
+          this.productMap.set(p.id, p.name);
+          const rate = Number(p.piecesPerPress);
+          if (Number.isFinite(rate) && rate > 0) {
+            this.productRateMap.set(p.id, rate);
+          }
+        });
         machines.forEach(m => this.machineMap.set(m.id, m.name));
         
         this.configs = configs;
@@ -377,11 +385,28 @@ export class ProductMachineComponent implements OnInit {
     });
   }
 
+  /**
+   * The confirm names the row it will delete and says what the plant is left
+   * with. Past production keeps its own pieces-per-press snapshot, so history is
+   * safe either way; what changes is the next entry for that product.
+   */
   deleteConfig(config: ProductMachineConfig): void {
+    const productName = this.getProductName(config.productId);
+    const machineName = this.getMachineName(config.machineId);
+    const isLastForProduct = this.configs.filter(c => c.productId === config.productId).length <= 1;
+    const productRate = this.productRateMap.get(config.productId);
+    const message = isLastForProduct
+      ? (productRate
+          ? this.translation.translate('settings.productionConfig.delete.message.lastRate', { product: productName, rate: productRate })
+          : this.translation.translate('settings.productionConfig.delete.message.noRate', { product: productName }))
+      : this.translation.translate('settings.productionConfig.delete.message.row', {
+          product: productName, machine: machineName, rate: config.piecesPerPress
+        });
+
     this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: this.translation.translate('settings.productionConfig.delete.title'),
-        message: this.translation.translate('settings.productionConfig.delete.message'),
+        message,
         confirmText: this.translation.translate('settings.productionConfig.delete.confirm'),
         cancelText: this.translation.translate('common.cancel'),
         variant: 'danger'
