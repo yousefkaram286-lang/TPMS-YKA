@@ -2,7 +2,7 @@ import { DashboardFilterStateService } from '../../core/services/dashboard-filte
 import { Dir } from '@angular/cdk/bidi';
 import {
   Component, OnInit, OnDestroy, AfterViewInit,
-  ViewChild, ElementRef, ChangeDetectorRef, inject, effect,
+  ViewChild, ElementRef, ChangeDetectorRef, inject, effect, computed,
   ChangeDetectionStrategy
 } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -50,6 +50,7 @@ function presetLabelFor(translation: TranslationService, preset: DatePreset): st
 // ─── Report Dialog Component ──────────────────────────────────────────────────
 
 import { Component as NgComponent } from '@angular/core';
+import { PermissionService } from '../../core/permissions/permission.service';
 
 @NgComponent({
   selector: 'app-report-dialog',
@@ -441,7 +442,7 @@ export class ReportDialogComponent {
       [subtitle]="translation.translate('dashboard.subtitle')"
       icon="dashboard"
     >
-      <button mat-button class="btn-report" actions *ngIf="isAdmin()" (click)="openReportDialog()" [disabled]="loading || error">
+      <button mat-button class="btn-report" actions *ngIf="canExportReports()" (click)="openReportDialog()" [disabled]="loading || error">
         <mat-icon>download</mat-icon>
         {{ translation.translate('dashboard.downloadReport') }}
       </button>
@@ -1402,6 +1403,10 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   readonly isAdmin = this.auth.isAdmin;
+
+  /** The report button follows the permission matrix, not the role name. */
+  private permissions = inject(PermissionService);
+  readonly canExportReports = computed(() => this.permissions.can('reports:export'));
 
   // ─── i18n helpers ────────────────────────────────────────────────────────
   presetLabel(preset: DatePreset): string {

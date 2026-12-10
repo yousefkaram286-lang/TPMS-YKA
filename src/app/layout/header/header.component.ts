@@ -1,7 +1,7 @@
 // ============================================================
 // TPMS — Header Component
 // ============================================================
-import { Component, EventEmitter, Input, Output, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, EventEmitter, Input, Output, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -14,6 +14,8 @@ import { ThemeService } from '../../core/services/theme.service';
 import { UserAvatarComponent } from '../../shared/components/user-avatar/user-avatar.component';
 import { LanguageSwitcherComponent } from '../../shared/components/language-switcher/language-switcher.component';
 import { TranslationService } from '../../core/services/translation.service';
+import { NotificationService } from '../../core/notifications/notification.service';
+import { AppNotification } from '../../core/notifications/notification.model';
 
 @Component({
     selector: 'app-header',
@@ -51,11 +53,52 @@ import { TranslationService } from '../../core/services/translation.service';
           <mat-icon>{{ isDarkMode() ? 'light_mode' : 'dark_mode' }}</mat-icon>
         </button>
 
-        <!-- Notifications (Mock) -->
-        <button class="header__action-btn" [attr.aria-label]="translation.translate('header.notifications')">
-          <mat-icon>notifications_none</mat-icon>
-          <span class="header__action-badge">3</span>
+        <!-- Notifications: derived from stored records, never a fixed number -->
+        <button
+          class="header__action-btn"
+          [matMenuTriggerFor]="notificationsMenu"
+          [attr.aria-label]="translation.translate('notifications.title')"
+          [matTooltip]="translation.translate('notifications.title')"
+          matTooltipPosition="below"
+        >
+          <mat-icon>{{ notifications.unreadCount() > 0 ? 'notifications' : 'notifications_none' }}</mat-icon>
+          <span class="header__action-badge" *ngIf="notifications.unreadCount() > 0">{{ notifications.unreadCount() }}</span>
         </button>
+
+        <mat-menu #notificationsMenu="matMenu" class="notifications-menu" xPosition="before">
+          <div class="notifications" [attr.dir]="translation.dir()" (click)="$event.stopPropagation()">
+            <div class="notifications__head">
+              <span class="notifications__title">{{ translation.translate('notifications.title') }}</span>
+              <button type="button" class="notifications__mark" *ngIf="notifications.unreadCount() > 0" (click)="markAllRead()">
+                {{ translation.translate('notifications.markAllRead') }}
+              </button>
+            </div>
+
+            <div class="notifications__state" *ngIf="notifications.loading()">
+              {{ translation.translate('notifications.loading') }}
+            </div>
+            <div class="notifications__state" *ngIf="!notifications.loading() && notifications.failed()">
+              {{ translation.translate('notifications.failed') }}
+            </div>
+            <div class="notifications__state" *ngIf="!notifications.loading() && !notifications.failed() && notifications.visible().length === 0">
+              {{ translation.translate('notifications.empty') }}
+            </div>
+
+            <button
+              type="button"
+              class="notifications__item"
+              *ngFor="let item of notifications.visible()"
+              [class.notifications__item--unread]="!notifications.isRead(item)"
+              (click)="openNotification(item)"
+            >
+              <mat-icon class="notifications__icon" [class.notifications__icon--error]="item.severity === 'error'">{{ severityIcon(item) }}</mat-icon>
+              <span class="notifications__body">
+                <span class="notifications__text">{{ translation.translate(item.titleKey) }}</span>
+                <span class="notifications__subject">{{ item.subject }}</span>
+              </span>
+            </button>
+          </div>
+        </mat-menu>
 
         <div class="header__divider"></div>
 
@@ -98,12 +141,13 @@ import { TranslationService } from '../../core/services/translation.service';
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./header.component.scss']
 })
-export class HeaderComponent {
+export class HeaderComponent implements OnInit {
   @Input() isMobile = false;
   @Output() toggleSidebar = new EventEmitter<void>();
 
   private auth = inject(AuthService);
   private router = inject(Router);
+  readonly notifications = inject(NotificationService);
   private themeService = inject(ThemeService);
   readonly translation = inject(TranslationService);
 
@@ -138,4 +182,24 @@ export class HeaderComponent {
   isDarkMode(): boolean {
     return this.themeService.isDark();
   }
+  /** Refresh the alert list whenever the shell is shown. */
+  ngOnInit(): void {
+    this.notifications.refresh();
+  }
+
+  severityIcon(item: AppNotification): string {
+    if (item.severity === 'error') return 'error';
+    if (item.severity === 'warning') return 'warning';
+    return 'info';
+  }
+
+  openNotification(item: AppNotification): void {
+    this.notifications.markRead(item);
+    this.router.navigate([item.route]);
+  }
+
+  markAllRead(): void {
+    this.notifications.markAllRead();
+  }
+
 }
