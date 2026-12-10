@@ -66,12 +66,12 @@ export interface ReportLineOpsRow {
   produced: number;
   releasedOutput: number;
   mixCount: number;
-  cementKg: number;
-  sandKg: number;
-  sandM3: number | typeof CONFIGURATION_REQUIRED;
-  aggregateKg: number;
-  aggregateM3: number | typeof CONFIGURATION_REQUIRED;
-  waterL: number;
+  cementKg: number | null;
+  sandKg: number | null;
+  sandM3: number | typeof CONFIGURATION_REQUIRED | null;
+  aggregateKg: number | null;
+  aggregateM3: number | typeof CONFIGURATION_REQUIRED | null;
+  waterL: number | null;
   downtimeMinutes: number;
   overtimeHours: number;
   availableMinutes: number;
@@ -106,12 +106,12 @@ export interface ReportMaterialUsageRow {
   lineId: string;
   lineName: string;
   mixCount: number;
-  cementKg: number;
-  sandKg: number;
-  sandM3: number | typeof CONFIGURATION_REQUIRED;
-  aggregateKg: number;
-  aggregateM3: number | typeof CONFIGURATION_REQUIRED;
-  waterL: number;
+  cementKg: number | null;
+  sandKg: number | null;
+  sandM3: number | typeof CONFIGURATION_REQUIRED | null;
+  aggregateKg: number | null;
+  aggregateM3: number | typeof CONFIGURATION_REQUIRED | null;
+  waterL: number | null;
 }
 
 /** Materials usage aggregated per line across the report period. */
@@ -119,12 +119,12 @@ export interface ReportLineMaterialRow {
   lineId: string;
   lineName: string;
   mixCount: number;
-  cementKg: number;
-  sandKg: number;
-  sandM3: number | typeof CONFIGURATION_REQUIRED;
-  aggregateKg: number;
-  aggregateM3: number | typeof CONFIGURATION_REQUIRED;
-  waterL: number;
+  cementKg: number | null;
+  sandKg: number | null;
+  sandM3: number | typeof CONFIGURATION_REQUIRED | null;
+  aggregateKg: number | null;
+  aggregateM3: number | typeof CONFIGURATION_REQUIRED | null;
+  waterL: number | null;
 }
 
 /** Factory-wide aggregates for the daily/monthly report header KPIs. */
@@ -133,12 +133,12 @@ export interface ReportOperationKpis {
   produced: number;
   released: number;
   mixes: number;
-  cementKg: number;
-  sandKg: number;
-  sandM3: number | typeof CONFIGURATION_REQUIRED;
-  aggregateKg: number;
-  aggregateM3: number | typeof CONFIGURATION_REQUIRED;
-  waterL: number;
+  cementKg: number | null;
+  sandKg: number | null;
+  sandM3: number | typeof CONFIGURATION_REQUIRED | null;
+  aggregateKg: number | null;
+  aggregateM3: number | typeof CONFIGURATION_REQUIRED | null;
+  waterL: number | null;
   downtime: number;
   timeEfficiency: number;
   qualityRecorded: number;
@@ -1100,7 +1100,8 @@ export class ReportService {
   // PDF: DAILY / MONTHLY OPERATIONAL REPORTS (landscape)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  private fmtM3(v: number | typeof CONFIGURATION_REQUIRED): string {
+  private fmtM3(v: number | typeof CONFIGURATION_REQUIRED | null): string {
+    if (v === null) return '—';
     return typeof v === 'number' ? v.toFixed(2) : v;
   }
 
@@ -1438,7 +1439,9 @@ export class ReportService {
    * A missing/zero factor yields CONFIGURATION_REQUIRED — never a fabricated
    * number. Stored kg values are NEVER mutated.
    */
-  private cubicDisplay(kg: number, factor: number | undefined): number | typeof CONFIGURATION_REQUIRED {
+  private cubicDisplay(kg: number | null, factor: number | undefined): number | typeof CONFIGURATION_REQUIRED | null {
+    // Nothing entered means nothing to convert: a dash, not 0.00 m³.
+    if (kg === null) return null;
     const res = MaterialConversionUtil.kgToM3(kg, factor);
     return res.status === OK ? res.cubicMeters : CONFIGURATION_REQUIRED;
   }
@@ -1448,15 +1451,25 @@ export class ReportService {
     return materialsMaster.find(m => (m.name || '').toLowerCase() === n)?.conversionKgPerM3;
   }
 
-  private materialKgByName(p: ReportParams, name: string): number {
+  private materialKgByName(p: ReportParams, name: string): number | null {
     const n = name.toLowerCase();
-    let total = 0;
+    let total: number | null = null;
     p.materials.forEach(rec => {
       (rec.materials || []).forEach(item => {
-        if ((item.materialName || '').toLowerCase() === n) total += item.actualQuantity || 0;
+        if ((item.materialName || '').toLowerCase() === n) total = this.addQuantity(total, item.actualQuantity);
       });
     });
     return total;
+  }
+
+  /**
+   * Adds a quantity that may be "not entered" (null). A null never drags a
+   * total to zero: it is skipped, and a total with nothing added stays null so
+   * the report can print a dash instead of a zero the operator never measured.
+   */
+  private addQuantity(total: number | null, value: number | null | undefined): number | null {
+    if (value === null || value === undefined || !Number.isFinite(value)) return total;
+    return (total ?? 0) + value;
   }
 
   /**
@@ -1672,7 +1685,7 @@ export class ReportService {
           lineName: lineNameMap.get(lineId) ?? fallbackName ?? `Line ${lineId.substring(0, 8)}`,
           products: [], productLabel: '', pressedProductsLabel: '', releasedProductsLabel: '', shiftsLabel: '',
           presses: 0, produced: 0, releasedOutput: 0, mixCount: 0,
-          cementKg: 0, sandKg: 0, sandM3: 0, aggregateKg: 0, aggregateM3: 0, waterL: 0,
+          cementKg: null, sandKg: null, sandM3: null, aggregateKg: null, aggregateM3: null, waterL: null,
           downtimeMinutes: 0, overtimeHours: 0,
           availableMinutes: 0, actualRunMinutes: 0, timeEfficiency: 0,
           samples: 0, passed: 0, failed: 0
@@ -1720,10 +1733,10 @@ export class ReportService {
       if (rec.shiftId) shiftIds.get(row.lineId)!.add(rec.shiftId);
       (rec.materials || []).forEach(item => {
         const name = (item.materialName || '').toLowerCase();
-        if (name === 'cement') row.cementKg += item.actualQuantity || 0;
-        else if (name === 'sand') row.sandKg += item.actualQuantity || 0;
-        else if (name === 'aggregate') row.aggregateKg += item.actualQuantity || 0;
-        else if (name === 'water') row.waterL += item.actualQuantity || 0;
+        if (name === 'cement') row.cementKg = this.addQuantity(row.cementKg, item.actualQuantity);
+        else if (name === 'sand') row.sandKg = this.addQuantity(row.sandKg, item.actualQuantity);
+        else if (name === 'aggregate') row.aggregateKg = this.addQuantity(row.aggregateKg, item.actualQuantity);
+        else if (name === 'water') row.waterL = this.addQuantity(row.waterL, item.actualQuantity);
       });
     });
 
@@ -1779,13 +1792,14 @@ export class ReportService {
   private buildMaterialUsageRows(p: ReportParams): ReportMaterialUsageRow[] {
     const lineMap = this.buildMap(p.lines);
     return p.materials.map(rec => {
-      let cementKg = 0, sandKg = 0, aggregateKg = 0, waterL = 0;
+      let cementKg: number | null = null, sandKg: number | null = null,
+          aggregateKg: number | null = null, waterL: number | null = null;
       (rec.materials || []).forEach(item => {
         const name = (item.materialName || '').toLowerCase();
-        if (name === 'cement') cementKg += item.actualQuantity || 0;
-        else if (name === 'sand') sandKg += item.actualQuantity || 0;
-        else if (name === 'aggregate') aggregateKg += item.actualQuantity || 0;
-        else if (name === 'water') waterL += item.actualQuantity || 0;
+        if (name === 'cement') cementKg = this.addQuantity(cementKg, item.actualQuantity);
+        else if (name === 'sand') sandKg = this.addQuantity(sandKg, item.actualQuantity);
+        else if (name === 'aggregate') aggregateKg = this.addQuantity(aggregateKg, item.actualQuantity);
+        else if (name === 'water') waterL = this.addQuantity(waterL, item.actualQuantity);
       });
       return {
         date: rec.date,
@@ -1808,15 +1822,15 @@ export class ReportService {
       const row = map.get(rec.lineId) ?? {
         lineId: rec.lineId,
         lineName: lineMap.get(rec.lineId) ?? `Line ${rec.lineId.substring(0, 8)}`,
-        mixCount: 0, cementKg: 0, sandKg: 0, sandM3: 0, aggregateKg: 0, aggregateM3: 0, waterL: 0
+        mixCount: 0, cementKg: null, sandKg: null, sandM3: null, aggregateKg: null, aggregateM3: null, waterL: null
       };
       row.mixCount += rec.mixCount || 0;
       (rec.materials || []).forEach(item => {
         const name = (item.materialName || '').toLowerCase();
-        if (name === 'cement') row.cementKg += item.actualQuantity || 0;
-        else if (name === 'sand') row.sandKg += item.actualQuantity || 0;
-        else if (name === 'aggregate') row.aggregateKg += item.actualQuantity || 0;
-        else if (name === 'water') row.waterL += item.actualQuantity || 0;
+        if (name === 'cement') row.cementKg = this.addQuantity(row.cementKg, item.actualQuantity);
+        else if (name === 'sand') row.sandKg = this.addQuantity(row.sandKg, item.actualQuantity);
+        else if (name === 'aggregate') row.aggregateKg = this.addQuantity(row.aggregateKg, item.actualQuantity);
+        else if (name === 'water') row.waterL = this.addQuantity(row.waterL, item.actualQuantity);
       });
       map.set(rec.lineId, row);
     });

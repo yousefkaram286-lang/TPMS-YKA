@@ -200,6 +200,63 @@ describe('ReportService', () => {
   });
 
 
+  describe('F4 - an unentered quantity is never printed as zero', () => {
+    const unentered = () => makeMaterial({
+      materials: [
+        { materialId: 'mat-cement', materialName: 'Cement', unit: 'kg',
+          perMixStandard: 200, perMixActual: null, theoreticalQuantity: 4000,
+          actualQuantity: null, variance: null, dimensionOk: true, unitCost: 0.24, totalCost: null },
+        { materialId: 'mat-sand', materialName: 'Sand', unit: 'kg',
+          perMixStandard: 400, perMixActual: null, theoreticalQuantity: 8000,
+          actualQuantity: null, variance: null, dimensionOk: true, unitCost: 0, totalCost: null }
+      ],
+      totalCost: null
+    });
+
+    it('leaves the line totals empty when nothing was entered', () => {
+      const params = buildParams({ materials: [unentered()] });
+      const rows = (svc as any).buildMaterialUsageRows(params);
+      expect(rows[0].cementKg).toBeNull();
+      expect(rows[0].sandKg).toBeNull();
+      expect(rows[0].sandM3).toBeNull();
+      expect((svc as any).fmtNum(rows[0].cementKg)).toBe('—');
+      expect((svc as any).fmtM3(rows[0].sandM3)).toBe('—');
+    });
+
+    it('prints a dash rather than 0 kg in the materials table', () => {
+      const params = buildParams({ materials: [unentered()] });
+      const rows = (svc as any).buildMaterialsBody(params);
+      // Theoretical still prints; actual and variance do not pretend to be zero.
+      expect(rows[0][7]).toBe('—');
+      expect(rows[0][8]).toBe('—');
+      expect(rows[0][10]).toBe('—');
+    });
+
+    it('keeps a typed zero a zero', () => {
+      const zero = makeMaterial({
+        materials: [{ materialId: 'mat-cement', materialName: 'Cement', unit: 'kg',
+          perMixStandard: 200, perMixActual: 0, theoreticalQuantity: 4000,
+          actualQuantity: 0, variance: -4000, dimensionOk: true, unitCost: 0.24, totalCost: 0 }]
+      });
+      const params = buildParams({ materials: [zero] });
+      expect((svc as any).materialKgByName(params, 'Cement')).toBe(0);
+      expect((svc as any).buildMaterialUsageRows(params)[0].cementKg).toBe(0);
+      expect((svc as any).fmtNum(0)).toBe('0');
+    });
+
+    it('adds entered quantities and skips the unentered ones', () => {
+      const params = buildParams({ materials: [makeMaterial(), unentered()] });
+      expect((svc as any).materialKgByName(params, 'Cement')).toBe(4000);
+    });
+
+    it('still prints a cost dash for a record with no materials rows', () => {
+      const empty = makeMaterial({ materials: [], totalCost: 0 });
+      const rows = (svc as any).buildMaterialsBody(buildParams({ materials: [empty] }));
+      expect(rows[0].slice(4, 9)).toEqual(['–', '–', '–', '–', '–']);
+      expect(rows[0][9]).toBe('—');
+    });
+  });
+
   describe('INTEGRITY', () => {
     it('29. report generation does not modify Production records', async () => {
       const params = buildParams({
