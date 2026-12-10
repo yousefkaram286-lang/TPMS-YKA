@@ -32,9 +32,12 @@ import { SubmissionGuard } from '../../core/utils/production.util';
 import { forkJoin } from 'rxjs';
 import { PermissionService } from '../../core/permissions/permission.service';
 
+import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-quality',
     imports: [
+        DataErrorComponent,
         CommonModule,
         ReactiveFormsModule,
         FormsModule,
@@ -264,15 +267,20 @@ import { PermissionService } from '../../core/permissions/permission.service';
           <div class="card-body p-0">
             <div *ngIf="loadingHistory" class="loading-state">{{ translation.translate('quality.history.loading') }}</div>
 
+            <app-data-error
+              *ngIf="!loadingHistory && historyFailed"
+              (retry)="retryHistory()"
+            ></app-data-error>
+
             <app-empty-state
-              *ngIf="!loadingHistory && !filteredHistory.length"
+              *ngIf="!loadingHistory && !historyFailed && !filteredHistory.length"
               icon="verified"
               [title]="translation.translate('quality.history.empty.title')"
               [description]="translation.translate('quality.history.empty.description')"
               variant="neutral"
             ></app-empty-state>
 
-            <div class="table-responsive" *ngIf="!loadingHistory && filteredHistory.length > 0">
+            <div class="table-responsive" *ngIf="!loadingHistory && !historyFailed && filteredHistory.length > 0">
               <table mat-table [dataSource]="dataSource" matSort (matSortChange)="sortData($event)" class="tpms-table history-table">
                 <ng-container matColumnDef="date">
                   <th mat-header-cell *matHeaderCellDef mat-sort-header> {{ translation.translate('quality.table.date') }} </th>
@@ -762,6 +770,8 @@ export class QualityComponent implements OnInit, OnDestroy {
   filteredHistory: QualityTest[] = [];
   dataSource = new MatTableDataSource<QualityTest>();
   loadingHistory = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  historyFailed = false;
   searchTerm = '';
   historyColumns: string[] = ['date', 'product', 'line', 'samples', 'avgCompression', 'actions'];
 
@@ -1199,14 +1209,25 @@ export class QualityComponent implements OnInit, OnDestroy {
         this.history = tests.sort(
           (a, b) => (parseLocalCalendarDate(b.date)?.getTime() ?? 0) - (parseLocalCalendarDate(a.date)?.getTime() ?? 0)
         );
+        this.historyFailed = false;
         this.applyFilter();
         this.loadingHistory = false;
       },
       error: (err) => {
         console.error('Error loading quality tests:', err);
+        this.historyFailed = true;
+        this.history = [];
+        this.filteredHistory = [];
         this.loadingHistory = false;
       }
     });
+  }
+
+  /** Re-runs the history read after a failure; the list is never left claiming to be empty. */
+  retryHistory(): void {
+    this.historyFailed = false;
+    this.loadingHistory = true;
+    this.loadHistory();
   }
 
   private formatDate(date: Date): string {

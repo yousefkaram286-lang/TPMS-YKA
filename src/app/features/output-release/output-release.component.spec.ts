@@ -11,7 +11,7 @@
 // linkage), and missing Arabic keys fall back to English.
 // ============================================================
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { OutputReleaseComponent } from './output-release.component';
@@ -49,7 +49,11 @@ const LEGACY_RECORD: OutputRelease = {
 };
 
 class FakeOutputReleaseService {
-  getAll = jasmine.createSpy('getAll').and.returnValue(of([LEGACY_RECORD, MANUAL_RECORD]));
+  /** Flip to make the next read fail the way a dropped connection does. */
+  fail = false;
+  getAll = jasmine.createSpy('getAll').and.callFake(() => this.fail
+    ? throwError(() => new Error('network down'))
+    : of([LEGACY_RECORD, MANUAL_RECORD]));
   createIdempotent = jasmine.createSpy('createIdempotent').and.returnValue(of(MANUAL_RECORD));
   update = jasmine.createSpy('update').and.returnValue(of(MANUAL_RECORD));
   delete = jasmine.createSpy('delete').and.returnValue(of(undefined));
@@ -101,6 +105,22 @@ describe('OutputReleaseComponent i18n', () => {
   afterEach(() => {
     document.documentElement.setAttribute('lang', originalLang);
     document.documentElement.setAttribute('dir', originalDir);
+  });
+
+  it('shows the failure surface instead of an empty list when the read fails, and recovers on retry', async () => {
+    const service = TestBed.inject(OutputReleaseService) as unknown as FakeOutputReleaseService;
+    service.fail = true;
+    const fixture = await createComponent();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('app-data-error')).not.toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+
+    service.fail = false;
+    fixture.componentInstance.retryHistory();
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-data-error')).toBeNull();
   });
 
   async function createComponent() {

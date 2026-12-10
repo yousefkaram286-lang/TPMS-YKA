@@ -12,7 +12,7 @@
 // fall back to English.
 // ============================================================
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { QualityComponent } from './quality.component';
@@ -30,7 +30,10 @@ import { toLocalCalendarString, getDefaultOperationalDate } from '../../core/uti
 import { PermissionService } from '../../core/permissions/permission.service';
 
 class FakeQualityService {
-  getAll = () => of([]);
+  /** Flip to make the next read fail the way a dropped connection does. */
+  fail = false;
+  records: any[] = [];
+  getAll = () => this.fail ? throwError(() => new Error('network down')) : of(this.records);
   createIdempotent = () => of({});
   update = () => of({});
   delete = () => of({});
@@ -84,6 +87,22 @@ describe('QualityComponent i18n', () => {
   afterEach(() => {
     document.documentElement.setAttribute('lang', originalLang);
     document.documentElement.setAttribute('dir', originalDir);
+  });
+
+  it('shows the failure surface instead of an empty list when the read fails, and recovers on retry', async () => {
+    const service = TestBed.inject(QualityService) as unknown as FakeQualityService;
+    service.fail = true;
+    const fixture = await createComponent();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('app-data-error')).not.toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+
+    service.fail = false;
+    fixture.componentInstance.retryHistory();
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-data-error')).toBeNull();
   });
 
   async function createComponent() {

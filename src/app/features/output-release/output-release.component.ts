@@ -31,9 +31,12 @@ import { SubmissionGuard } from '../../core/utils/production.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
 import { PermissionService } from '../../core/permissions/permission.service';
 
+import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-output-release',
     imports: [
+        DataErrorComponent,
         CommonModule,
         ReactiveFormsModule,
         FormsModule,
@@ -210,15 +213,20 @@ import { PermissionService } from '../../core/permissions/permission.service';
           <div class="card-body p-0">
             <div *ngIf="loadingHistory" class="loading-state">{{ translation.translate('outputRelease.state.loading') }}</div>
 
+            <app-data-error
+              *ngIf="!loadingHistory && historyFailed"
+              (retry)="retryHistory()"
+            ></app-data-error>
+
             <app-empty-state
-              *ngIf="!loadingHistory && !filteredHistory.length"
+              *ngIf="!loadingHistory && !historyFailed && !filteredHistory.length"
               icon="output"
               [title]="translation.translate('outputRelease.state.emptyTitle')"
               [description]="translation.translate('outputRelease.state.emptyDescription')"
               variant="neutral">
             </app-empty-state>
 
-            <div class="table-responsive" *ngIf="!loadingHistory && filteredHistory.length > 0">
+            <div class="table-responsive" *ngIf="!loadingHistory && !historyFailed && filteredHistory.length > 0">
               <table mat-table [dataSource]="dataSource" class="tpms-table">
 
                 <ng-container matColumnDef="releaseDate">
@@ -711,6 +719,8 @@ export class OutputReleaseComponent implements OnInit {
   filteredHistory: OutputRelease[] = [];
   dataSource = new MatTableDataSource<OutputRelease>();
   loadingHistory = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  historyFailed = false;
 
   columns: string[] = ['releaseDate', 'product', 'line', 'releasedQuantity', 'dataSource', 'actions'];
 
@@ -1003,14 +1013,25 @@ export class OutputReleaseComponent implements OnInit {
         this.history = records.sort(
           (a, b) => (parseLocalCalendarDate(b.releaseDate)?.getTime() ?? 0) - (parseLocalCalendarDate(a.releaseDate)?.getTime() ?? 0)
         );
+        this.historyFailed = false;
         this.applyFilter();
         this.loadingHistory = false;
       },
       error: (err) => {
         console.error('Error loading output releases:', err);
+        this.historyFailed = true;
+        this.history = [];
+        this.filteredHistory = [];
         this.loadingHistory = false;
       }
     });
+  }
+
+  /** Re-runs the history read after a failure; the list is never left claiming to be empty. */
+  retryHistory(): void {
+    this.historyFailed = false;
+    this.loadingHistory = true;
+    this.loadHistory();
   }
 
   private formatDate(d: Date): string {

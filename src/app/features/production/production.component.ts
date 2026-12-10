@@ -33,9 +33,12 @@ import { MasterDataUtil } from '../../core/utils/master-data.util';
 import { toLocalCalendarString, parseLocalCalendarDate, getDefaultOperationalDate } from '../../core/utils/date.util';
 import { PermissionService } from '../../core/permissions/permission.service';
 
+import { DataErrorComponent } from '../../shared/components/data-error/data-error.component';
+
 @Component({
     selector: 'app-production',
     imports: [
+        DataErrorComponent,
         CommonModule,
         ReactiveFormsModule,
         FormsModule,
@@ -323,15 +326,20 @@ import { PermissionService } from '../../core/permissions/permission.service';
           <div class="card-body p-0">
             <div *ngIf="loadingHistory" class="loading-state">{{ translation.translate('production.history.loading') }}</div>
             
+            <app-data-error
+              *ngIf="!loadingHistory && historyFailed"
+              (retry)="retryHistory()"
+            ></app-data-error>
+
             <app-empty-state
-              *ngIf="!loadingHistory && !filteredHistory.length"
+              *ngIf="!loadingHistory && !historyFailed && !filteredHistory.length"
               icon="history"
               [title]="translation.translate('production.history.empty.title')"
               [description]="translation.translate('production.history.empty.description')"
               variant="neutral"
             ></app-empty-state>
 
-            <div class="table-responsive" *ngIf="!loadingHistory && filteredHistory.length > 0">
+            <div class="table-responsive" *ngIf="!loadingHistory && !historyFailed && filteredHistory.length > 0">
               <table mat-table [dataSource]="filteredHistory" class="tpms-table history-table">
                 <ng-container matColumnDef="date">
                   <th mat-header-cell *matHeaderCellDef> {{ translation.translate('production.table.date') }} </th>
@@ -1029,6 +1037,8 @@ export class ProductionComponent implements OnInit {
   history: Production[] = [];
   filteredHistory: Production[] = [];
   loadingHistory = true;
+  /** Set when the read failed: the table must not read as "no records". */
+  historyFailed = false;
   searchTerm = '';
   historyColumns: string[] = ['date', 'product', 'line', 'shift', 'presses', 'produced', 'actions'];
 
@@ -1877,14 +1887,25 @@ export class ProductionComponent implements OnInit {
         this.sessionsMap.clear();
         sessions.forEach(s => this.sessionsMap.set(s.id, s));
         
+        this.historyFailed = false;
         this.applyFilter();
         this.loadingHistory = false;
       },
       error: (err) => {
         console.error('Error loading history:', err);
+        this.historyFailed = true;
+        this.history = [];
+        this.filteredHistory = [];
         this.loadingHistory = false;
       }
     });
+  }
+
+  /** Re-runs the history read after a failure; the list is never left claiming to be empty. */
+  retryHistory(): void {
+    this.historyFailed = false;
+    this.loadingHistory = true;
+    this.loadHistory();
   }
 
   getProductName(id: string): string {
