@@ -75,6 +75,23 @@ describe('MaterialsSettingsComponent delete guard', () => {
     expect(materialService.update).toHaveBeenCalled();
   });
 
+  it('tells the user when the client refuses the save on the spot', () => {
+    // The isolated fixture client throws synchronously instead of rejecting:
+    // without the guard the exception escapes the error handler and the screen
+    // does nothing at all, which reads as a save that worked.
+    records = [{ id: 'r1', materials: [{ materialId: 'm1', materialName: 'Cement' }] }];
+    materialService.update = jasmine.createSpy('update').and.callFake(() => { throw new Error('Fixture client is read-only.'); });
+    const fixture = render(true);
+    // MatSnackBarModule is imported by the component, so it holds its own instance.
+    const snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    (fixture.componentInstance as any).snackBar = snackBar;
+
+    expect(() => fixture.componentInstance.deleteMaterial({ id: 'm1', name: 'Cement', active: true } as any)).not.toThrow();
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toContain('read-only');
+  });
+
   it('deletes a material nothing references', () => {
     const fixture = render(true);
 

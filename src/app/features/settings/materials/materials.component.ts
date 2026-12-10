@@ -19,6 +19,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-settings-materials',
@@ -324,7 +325,7 @@ export class MaterialsSettingsComponent implements OnInit {
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
         const deactivated: Material = { ...material, active: false, updatedAt: new Date().toISOString() };
-        this.materialService.update(deactivated).subscribe({
+        safeCall(() => this.materialService.update(deactivated)).subscribe({
           next: () => {
             this.snackBar.open(this.translation.translate('settings.materials.snackbar.deactivated'), this.translation.translate('common.close'), { duration: 3000 });
             this.loadMaterials();
@@ -352,7 +353,7 @@ export class MaterialsSettingsComponent implements OnInit {
       }
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
-        this.materialService.delete(material.id).subscribe({
+        safeCall(() => this.materialService.delete(material.id)).subscribe({
           next: () => {
             this.snackBar.open(this.translation.translate('settings.materials.snackbar.deleted'), this.translation.translate('common.close'), { duration: 3000 });
             this.loadMaterials();
