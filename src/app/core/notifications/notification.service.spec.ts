@@ -10,7 +10,7 @@ import { ProductService } from '../services/product.service';
 import { UnitCostService } from '../services/unit-cost.service';
 import { NotificationService } from './notification.service';
 import { NOTIFICATION_READ_KEY } from './notification.model';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 const recent = new Date();
 recent.setDate(recent.getDate() - 1);
@@ -101,6 +101,16 @@ describe('NotificationService', () => {
     expect(kinds).not.toContain('missingProductStandard');
     expect(kinds).toContain('qualityFailure');
     expect(TestBed.inject(PermissionService).can('settings:view')).toBe(false);
+  });
+
+  it('reports a failed source as a failure, not as "no alerts"', () => {
+    const service = TestBed.inject(NotificationService);
+    (TestBed.inject(QualityService) as any).getAll = () => throwError(() => new Error('network down'));
+
+    service.refresh();
+
+    expect(service.failed()).toBeTrue();
+    expect(service.loading()).toBeFalse();
   });
 
   it('counts unread alerts and remembers what was read', () => {

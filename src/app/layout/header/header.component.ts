@@ -79,6 +79,9 @@ import { AppNotification } from '../../core/notifications/notification.model';
             </div>
             <div class="notifications__state" *ngIf="!notifications.loading() && notifications.failed()">
               {{ translation.translate('notifications.failed') }}
+              <button type="button" class="notifications__mark" (click)="notifications.refresh()">
+                {{ translation.translate('common.retry') }}
+              </button>
             </div>
             <div class="notifications__state" *ngIf="!notifications.loading() && !notifications.failed() && notifications.visible().length === 0">
               {{ translation.translate('notifications.empty') }}

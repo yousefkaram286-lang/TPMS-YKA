@@ -5,7 +5,7 @@
 // ============================================================
 
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { forkJoin, of } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { QualityService } from '../services/quality.service';
 import { MaterialsService } from '../services/materials.service';
@@ -54,12 +54,19 @@ export class NotificationService {
   refresh(): void {
     this.loading.set(true);
     this.failed.set(false);
+    // A source that fails must not be reported as "nothing to alert about":
+    // an empty list is a claim about the plant's records, so a failed read
+    // turns on the failure state instead of quietly contributing nothing.
+    let failedSources = 0;
+    const guard = <T>(source: Observable<T[]>) =>
+      source.pipe(catchError(() => { failedSources++; return of([] as T[]); }));
+
     forkJoin({
-      tests: this.qualityService.getAll().pipe(catchError(() => of([] as QualityTest[]))),
-      records: this.materialsService.getAll().pipe(catchError(() => of([] as MaterialRecord[]))),
-      products: this.productService.getAll().pipe(catchError(() => of([] as Product[]))),
-      materials: this.materialMasterService.getAll().pipe(catchError(() => of([] as Material[]))),
-      costs: this.unitCostService.getAll().pipe(catchError(() => of([] as UnitCost[]))),
+      tests: guard(this.qualityService.getAll()),
+      records: guard(this.materialsService.getAll()),
+      products: guard(this.productService.getAll()),
+      materials: guard(this.materialMasterService.getAll()),
+      costs: guard(this.unitCostService.getAll()),
     }).subscribe({
       next: (data) => {
         this.all.set(
@@ -72,6 +79,7 @@ export class NotificationService {
             since: isoDaysAgo(LOOKBACK_DAYS),
           })
         );
+        this.failed.set(failedSources > 0);
         this.loading.set(false);
       },
       error: () => {
