@@ -27,6 +27,7 @@ export const routes: Routes = [
       { path: 'output-release', component: OutputReleaseComponent, canActivate: [permissionGuard('outputRelease:view')], data: { rtl: true } },
       { path: 'materials', component: MaterialsComponent, canActivate: [permissionGuard('materials:view')], data: { rtl: true } },
       { path: 'quality', component: QualityComponent, canActivate: [permissionGuard('quality:view')], data: { rtl: true } },
+      { path: 'reports', loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent), canActivate: [permissionGuard('reports:view')], data: { rtl: true } },
       { path: 'profile', loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent), data: { rtl: true } },
       { path: 'users', loadComponent: () => import('./features/users/user-management.component').then(m => m.UserManagementComponent), canActivate: [permissionGuard('users:view')], data: { rtl: true } },
       {

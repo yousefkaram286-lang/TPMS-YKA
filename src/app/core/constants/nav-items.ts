@@ -40,6 +40,13 @@ export const NAV_ITEMS: NavItem[] = [
     permission: 'quality:view',
   },
   {
+    id: 'reports',
+    label: 'Reports',
+    icon: 'assessment',
+    route: '/reports',
+    permission: 'reports:view',
+  },
+  {
     id: 'users',
     label: 'Users',
     icon: 'group',
