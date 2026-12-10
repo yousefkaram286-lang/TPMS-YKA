@@ -179,6 +179,28 @@ describe('MaterialsService (corrected model)', () => {
     return { svc, mock: mockStorage };
   }
 
+  // ── F3 null path: UI → service → storage → read back ──────────────────────
+  it('an unentered quantity is stored as null, not zero, and reads back as null', (done) => {
+    const { svc, mock } = buildService();
+    const record = makeExampleRecord();
+    record.materials = record.materials.map(m => ({
+      ...m, perMixActual: null, actualQuantity: null, variance: null, totalCost: null
+    }));
+    record.totalCost = null;
+
+    svc.createIdempotent(record).subscribe(saved => {
+      const stored = (mock.stores.get(STORE_NAMES.MATERIAL_RECORDS) as Map<string, any>).get(saved.id);
+      expect(stored.totalCost).toBeNull();
+      expect(stored.materials.every((m: any) => m.actualQuantity === null)).toBeTrue();
+
+      svc.getById(saved.id).subscribe(rec => {
+        expect(rec!.totalCost).toBeNull();
+        expect(rec!.materials.every(m => m.actualQuantity === null)).toBeTrue();
+        done();
+      });
+    });
+  });
+
   // ── regressions 1-4: daily total = MixCount × per-mix, units preserved ──
   it('regression 1-4: saved daily totals equal MixCount × per-mix AND original kg/L per-mix values are preserved', (done) => {
     const { svc } = buildService();
