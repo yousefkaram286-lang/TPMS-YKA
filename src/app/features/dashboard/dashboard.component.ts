@@ -122,7 +122,8 @@ import { Component as NgComponent } from '@angular/core';
   styles: [`
     .report-dialog {
       width: 480px;
-      max-width: 95vw;
+      max-width: 100%;
+      box-sizing: border-box;
       max-height: 90vh;
       display: flex;
       flex-direction: column;
@@ -182,7 +183,7 @@ import { Component as NgComponent } from '@angular/core';
 
     .type-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-3);
     }
 
@@ -248,7 +249,7 @@ import { Component as NgComponent } from '@angular/core';
 
     .custom-dates {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-4);
       margin-top: var(--space-3);
     }
