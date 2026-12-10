@@ -18,6 +18,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-product-machine',
@@ -413,7 +414,7 @@ export class ProductMachineComponent implements OnInit {
       }
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
-        this.configService.delete(config.id).subscribe({
+        safeCall(() => this.configService.delete(config.id)).subscribe({
           next: () => this.loadData(),
           error: (err) => {
             console.error('[ProductMachineComponent] Delete failed:', err);

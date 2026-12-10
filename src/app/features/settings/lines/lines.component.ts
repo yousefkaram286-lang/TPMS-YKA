@@ -16,6 +16,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-lines',
@@ -365,7 +366,7 @@ export class LinesComponent implements OnInit {
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
         const deactivated: Line = { ...line, active: false, updatedAt: new Date().toISOString() };
-        this.lineService.update(deactivated).subscribe({
+        safeCall(() => this.lineService.update(deactivated)).subscribe({
           next: () => this.loadLines(),
           error: (err) => {
             console.error('[LinesComponent] Deactivate failed:', err);
@@ -509,7 +510,7 @@ export class LineDialogComponent {
       updatedAt: new Date().toISOString()
     };
 
-    const save$ = this.data ? this.lineService.update(line) : this.lineService.create(line);
+    const save$ = safeCall(() => this.data ? this.lineService.update(line) : this.lineService.create(line));
 
     save$.subscribe({
       next: () => {

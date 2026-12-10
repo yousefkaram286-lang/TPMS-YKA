@@ -19,6 +19,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-machines',
@@ -400,7 +401,7 @@ export class MachinesComponent implements OnInit {
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
         const deactivated: Machine = { ...machine, active: false, updatedAt: new Date().toISOString() };
-        this.machineService.update(deactivated).subscribe({
+        safeCall(() => this.machineService.update(deactivated)).subscribe({
           next: () => this.loadMachines(),
           error: (err) => {
             console.error('[MachinesComponent] Deactivate failed:', err);
@@ -555,7 +556,7 @@ export class MachineDialogComponent {
       updatedAt: new Date().toISOString()
     };
 
-    const save$ = this.data.machine ? this.machineService.update(machine) : this.machineService.create(machine);
+    const save$ = safeCall(() => this.data.machine ? this.machineService.update(machine) : this.machineService.create(machine));
 
     save$.subscribe({
       next: () => {

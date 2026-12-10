@@ -20,6 +20,7 @@ class FakeLineService {
   fail = false;
   lines: any[] = [];
   getAll = () => this.fail ? throwError(() => new Error('network down')) : of(this.lines);
+  update = (_line: any) => of({});
 }
 
 describe('LinesComponent load failures', () => {
@@ -51,6 +52,22 @@ describe('LinesComponent load failures', () => {
 
     expect(el.querySelector('app-data-error')).not.toBeNull();
     expect(el.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('reports a deactivate the client refuses on the spot', () => {
+    // Same shape as Settings Materials: a client that throws while the call is
+    // being built must not leave the screen looking like nothing happened.
+    const fixture = TestBed.createComponent(LinesComponent);
+    fixture.detectChanges();
+    const snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    (fixture.componentInstance as any).snackBar = snackBar;
+    (fixture.componentInstance as any).dialog.open = () => ({ afterClosed: () => of(true) });
+    service.update = () => { throw new Error('Fixture client is read-only.'); };
+
+    expect(() => fixture.componentInstance.deleteLine({ id: 'l1', name: 'Line 1', active: true } as any)).not.toThrow();
+    expect(snackBar.open).toHaveBeenCalled();
+    const [message] = snackBar.open.calls.mostRecent().args as [string];
+    expect(message).toBe('settings.lines.snackbar.deactivateError');
   });
 
   it('recovers the list when the retry succeeds', () => {

@@ -22,6 +22,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-recipes',
@@ -380,7 +381,7 @@ export class RecipesComponent implements OnInit {
       }
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
-        this.recipeService.delete(recipe.id).subscribe({
+        safeCall(() => this.recipeService.delete(recipe.id)).subscribe({
           next: () => {
             this.snackBar.open(this.translation.translate('settings.recipes.snackbar.deleted'), this.translation.translate('common.close'), { duration: 3000 });
             this.loadData();
@@ -627,7 +628,7 @@ export class RecipeDialogComponent implements OnInit {
     this.saving = true;
     this.errorMessage = '';
 
-    const save$ = this.data.recipe ? this.recipeService.update(recipe) : this.recipeService.create(recipe);
+    const save$ = safeCall(() => this.data.recipe ? this.recipeService.update(recipe) : this.recipeService.create(recipe));
 
     save$.subscribe({
       next: () => {

@@ -20,6 +20,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-products',
@@ -449,7 +450,7 @@ export class ProductsComponent implements OnInit {
         }).afterClosed().subscribe(confirm => {
           if (confirm) {
             const updated = { ...product, active: false };
-            this.productService.update(updated).subscribe(() => this.loadProducts());
+            safeCall(() => this.productService.update(updated)).subscribe(() => this.loadProducts());
           }
         });
       } else {
@@ -464,7 +465,7 @@ export class ProductsComponent implements OnInit {
           }
         }).afterClosed().subscribe(confirm => {
           if (confirm) {
-            this.productService.delete(product.id).subscribe(() => this.loadProducts());
+            safeCall(() => this.productService.delete(product.id)).subscribe(() => this.loadProducts());
           }
         });
       }

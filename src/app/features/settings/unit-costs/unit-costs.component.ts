@@ -20,6 +20,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-unit-costs',
@@ -347,7 +348,7 @@ export class UnitCostsComponent implements OnInit {
       }
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
-        this.unitCostService.delete(unitCost.id).subscribe({
+        safeCall(() => this.unitCostService.delete(unitCost.id)).subscribe({
           next: () => {
             this.snackBar.open(this.translation.translate('settings.unitCosts.snackbar.deleted'), this.translation.translate('common.close'), { duration: 3000 });
             this.loadData();
@@ -527,7 +528,7 @@ export class UnitCostDialogComponent implements OnInit {
     this.saving = true;
     this.errorMessage = '';
 
-    const save$ = this.data.unitCost ? this.unitCostService.update(unitCost) : this.unitCostService.create(unitCost);
+    const save$ = safeCall(() => this.data.unitCost ? this.unitCostService.update(unitCost) : this.unitCostService.create(unitCost));
 
     save$.subscribe({
       next: () => {

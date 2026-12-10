@@ -16,6 +16,7 @@ import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
 import { PermissionService } from '../../../core/permissions/permission.service';
+import { safeCall } from '../../../core/utils/safe-call.util';
 
 @Component({
     selector: 'app-shifts',
@@ -371,7 +372,7 @@ export class ShiftsComponent implements OnInit {
     }).afterClosed().subscribe(confirm => {
       if (confirm) {
         const deactivated: Shift = { ...shift, active: false, updatedAt: new Date().toISOString() };
-        this.shiftService.update(deactivated).subscribe({
+        safeCall(() => this.shiftService.update(deactivated)).subscribe({
           next: () => this.loadShifts(),
           error: (err) => {
             console.error('[ShiftsComponent] Deactivate failed:', err);
@@ -537,7 +538,7 @@ export class ShiftDialogComponent {
       updatedAt: new Date().toISOString()
     };
 
-    const save$ = this.data ? this.shiftService.update(shift) : this.shiftService.create(shift);
+    const save$ = safeCall(() => this.data ? this.shiftService.update(shift) : this.shiftService.create(shift));
 
     save$.subscribe({
       next: () => {
