@@ -140,6 +140,7 @@ export const EN: TranslationCatalog = {
   'auth.login.error.emailRequired': 'Email is required',
   'auth.login.error.passwordRequired': 'Password is required',
   'auth.login.failed': 'Login failed.',
+  'auth.sessionExpired': 'Your session ended. Please sign in again.',
 
   // ── Users ──────────────────────────────────────────────
   'users.title': 'Users',

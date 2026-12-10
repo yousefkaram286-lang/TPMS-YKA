@@ -15,6 +15,8 @@ export class AuthService {
   private _currentUser = signal<User | null>(null);
   private _isLoading  = signal<boolean>(true);
   private _authListenerAttached = false;
+  /** True while this app is the one ending the session. */
+  private signingOutDeliberately = false;
 
   // Resolves once the initial Supabase session check + profile restore complete.
   // Guards await this so they never decide "logged out" before getSession() finishes.
@@ -72,7 +74,13 @@ export class AuthService {
         } else {
           this._currentUser.set(null);
           if (event === 'SIGNED_OUT') {
-            this.router.navigate(['/login']);
+            // A session that ends on its own is not a sign-out: say so on the way out.
+            if (this.signingOutDeliberately) {
+              this.signingOutDeliberately = false;
+              this.router.navigate(['/login']);
+            } else {
+              this.router.navigate(['/login'], { queryParams: { reason: 'expired' } });
+            }
           }
         }
       });
@@ -153,6 +161,7 @@ export class AuthService {
 
   // ── Logout ─────────────────────────────────────────────────
   async logout(): Promise<void> {
+    this.signingOutDeliberately = true;
     this._currentUser.set(null);
     await this.supabaseService.client.auth.signOut();
     this.router.navigate(['/login']);

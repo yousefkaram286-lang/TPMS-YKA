@@ -137,6 +137,7 @@ export const AR: TranslationCatalog = {
   'auth.login.error.emailRequired': 'البريد الإلكتروني مطلوب',
   'auth.login.error.passwordRequired': 'كلمة المرور مطلوبة',
   'auth.login.failed': 'فشل تسجيل الدخول.',
+  'auth.sessionExpired': 'انتهت جلستك. سجّل الدخول من جديد.',
 
   // ── Users ──────────────────────────────────────────────
   'users.title': 'المستخدمون',

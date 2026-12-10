@@ -15,6 +15,7 @@ import { Dir } from '@angular/cdk/bidi';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { LanguageSwitcherComponent } from '../../shared/components/language-switcher/language-switcher.component';
+import { ActivatedRoute } from '@angular/router';
 
 @Component({
     selector: 'app-login',
@@ -171,7 +172,15 @@ export class LoginComponent {
 
   showPassword = false;
   isLoading    = this.auth.isLoading;
+  private route = inject(ActivatedRoute);
   errorMessage = signal<string>('');
+
+  constructor() {
+    // Arriving with ?reason=expired means the session ended on its own.
+    if (this.route.snapshot.queryParamMap.get('reason') === 'expired') {
+      this.errorMessage.set('auth.sessionExpired');
+    }
+  }
 
   isFieldInvalid(field: string): boolean {
     const control = this.loginForm.get(field);
