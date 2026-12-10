@@ -422,7 +422,9 @@ export class ReportService {
       margin: { left: 14, right: 14 },
       theme: v.theme ?? 'striped',
       styles: {
-        fontSize: v.fontSize ?? 7.5,
+        // A twelve-column Arabic table needs a slightly smaller body size for the
+        // date and line-name cells to stay on one line; narrow tables keep 7.5.
+        fontSize: v.fontSize ?? (this.translation.isArabic() && (head[0]?.length ?? 0) > 8 ? 6.8 : 7.5),
         cellPadding: v.cellPadding ?? 2.5,
         textColor: v.textColor ?? this.TEXT_DARK,
         lineColor: v.lineColor ?? this.TABLE_BORDER,
@@ -432,9 +434,13 @@ export class ReportService {
       headStyles: {
         fillColor: v.headerFillColor ?? this.TABLE_HEADER_BG,
         textColor: v.headerTextColor ?? this.WHITE,
+        font: this.ARABIC_FONT,
         fontStyle: 'bold',
-        fontSize: v.headerFontSize ?? 7.5,
-        cellPadding: 3,
+        // A wide Arabic table has to fit twelve single-word headers across the
+        // page, so the header is set a size smaller than the body text; the body
+        // keeps its size and the columns keep their padding.
+        fontSize: this.translation.isArabic() ? Math.min(v.headerFontSize ?? 7.5, 6.2) : (v.headerFontSize ?? 7.5),
+        cellPadding: this.translation.isArabic() ? 1.5 : 3,
         halign: 'center'
       },
       alternateRowStyles: v.disableAlternateRows ? { fillColor: this.WHITE } : { fillColor: this.TABLE_ALT_ROW },
@@ -442,10 +448,15 @@ export class ReportService {
         halign: 'left',
         valign: 'middle'
       },
-      columnStyles: {
-        ...this.buildColumnStyles(head[0]?.length ?? 0),
-        ...(columnStylesOverride ?? {})
-      },
+      // A header repeated on every page: a long table that breaks must not leave
+      // the next page's columns unlabelled.
+      showHead: 'everyPage' as const,
+      // Arabic wraps inside a word when a column is narrower than the word, which
+      // stacks letters vertically. Widths measured from the content keep every
+      // header word whole; English keeps its automatic layout.
+      ...(this.translation.isArabic()
+        ? { columnStyles: { ...this.arabicColumnWidths(doc, displayHead, body), ...(columnStylesOverride ?? {}) } }
+        : { columnStyles: { ...this.buildColumnStyles(head[0]?.length ?? 0), ...(columnStylesOverride ?? {}) } }),
       ...(avoidRowSplit ? { rowPageBreak: 'avoid' as const } : {}),
       ...(v.footer === false ? {} : { didDrawPage: (data: { pageNumber: number }) => this.addPageFooter(doc, data.pageNumber) })
     });
@@ -481,6 +492,74 @@ export class ReportService {
       }
       return value;
     }));
+  }
+
+  /**
+   * Column widths for the Arabic tables, measured from the actual content.
+   *
+   * The Arabic font shapes letters into ligatures, so a column sized by the
+   * automatic layout can end up narrower than a single word ("المنتج") and the
+   * table layer then breaks that word between letters. Measuring the widest
+   * header and the widest cell per column, then scaling the result to the page
+   * width, keeps words whole and gives the notes column the room it needs.
+   */
+  private arabicColumnWidths(doc: jsPDF, head: string[][], body: string[][]): Record<number, object> {
+    const headers = head[0] ?? [];
+    const colCount = headers.length;
+    if (colCount === 0) return {};
+
+    const fontSize = 6.2; // the Arabic header size set in headStyles
+    doc.setFont(this.ARABIC_FONT, 'normal');
+    doc.setFontSize(fontSize);
+    // The embedded font is shaped into ligatures when it is drawn, so a measured
+    // width is narrower than what reaches the page. The headroom factor keeps a
+    // header word on one line instead of letting the table break it between
+    // letters, which is what made "المنتج" stack vertically.
+    const SHAPING_HEADROOM = 2.2;
+    const HEADER_PADDING = 1.5; // must match headStyles.cellPadding for Arabic
+    const measure = (text: string): number => {
+      const value = String(text ?? '');
+      if (!value) return 0;
+      return doc.getStringUnitWidth(value) * fontSize / doc.internal.scaleFactor;
+    };
+
+    const headerFloor = headers.map(header => measure(header) * SHAPING_HEADROOM + HEADER_PADDING * 2 + 2);
+    const bodyWanted = headers.map((_, column) => {
+      let widest = 0;
+      for (const row of body) widest = Math.max(widest, measure(row[column]));
+      return widest * 1.15 + 6;
+    });
+
+    const available = doc.internal.pageSize.getWidth() - 28; // left + right margin
+    let widths = headers.map((_, i) => Math.max(headerFloor[i], bodyWanted[i]));
+
+    const total = widths.reduce((sum, w) => sum + w, 0);
+    if (total > available) {
+      // Too wide: take the difference from the columns that have room above their
+      // header floor, largest excess first, so no header word is ever cut.
+      let overflow = total - available;
+      const order = widths
+        .map((w, i) => ({ i, excess: Math.max(0, w - headerFloor[i]) }))
+        .sort((a, b) => b.excess - a.excess);
+      for (const { i, excess } of order) {
+        if (overflow <= 0) break;
+        const take = Math.min(excess, overflow);
+        widths[i] -= take;
+        overflow -= take;
+      }
+      if (overflow > 0) {
+        // Still over: scale the header floors down together rather than cutting one.
+        widths = widths.map(w => w * (available / (available + overflow)));
+      }
+    }
+
+    const finalTotal = widths.reduce((sum, w) => sum + w, 0);
+    const scale = finalTotal > 0 ? available / finalTotal : 1;
+    const styles: Record<number, object> = {};
+    for (let i = 0; i < colCount; i++) {
+      styles[i] = { cellWidth: widths[i] * scale };
+    }
+    return styles;
   }
 
   private buildColumnStyles(colCount: number): Record<number, object> {
