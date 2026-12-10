@@ -9,6 +9,7 @@ import { UnitCostsComponent } from './unit-costs.component';
 import { UnitCostService } from '../../../core/services/unit-cost.service';
 import { MaterialService } from '../../../core/services/material.service';
 import { MaterialsService } from '../../../core/services/materials.service';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 describe('UnitCostsComponent delete guard', () => {
   let unitCostService: any;
@@ -24,6 +25,8 @@ describe('UnitCostsComponent delete guard', () => {
     await TestBed.configureTestingModule({
       imports: [UnitCostsComponent, NoopAnimationsModule],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: UnitCostService, useValue: unitCostService },
         { provide: MaterialService, useValue: { getAll: () => of([]) } },
         { provide: MaterialsService, useValue: { getAll: () => of(records) } },

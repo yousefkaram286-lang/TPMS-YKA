@@ -15,6 +15,7 @@ import { MaterialsSettingsComponent } from './materials.component';
 import { MaterialService } from '../../../core/services/material.service';
 import { RecipeService } from '../../../core/services/recipe.service';
 import { MaterialsService } from '../../../core/services/materials.service';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 describe('MaterialsSettingsComponent delete guard', () => {
   let materialService: any;
@@ -33,6 +34,8 @@ describe('MaterialsSettingsComponent delete guard', () => {
     await TestBed.configureTestingModule({
       imports: [MaterialsSettingsComponent, NoopAnimationsModule],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: MaterialService, useValue: materialService },
         { provide: RecipeService, useValue: { getAll: () => of(recipes) } },
         { provide: MaterialsService, useValue: { getAll: () => of(records) } },

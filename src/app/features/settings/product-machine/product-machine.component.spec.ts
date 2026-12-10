@@ -16,6 +16,7 @@ import { ProductMachineService } from '../../../core/services/product-machine.se
 import { ProductService } from '../../../core/services/product.service';
 import { MachineService } from '../../../core/services/machine.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 describe('ProductMachineComponent delete failures', () => {
   let snackBar: jasmine.SpyObj<MatSnackBar>;
@@ -31,6 +32,8 @@ describe('ProductMachineComponent delete failures', () => {
     await TestBed.configureTestingModule({
       imports: [ProductMachineComponent, NoopAnimationsModule],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: ProductMachineService, useValue: configService },
         { provide: ProductService, useValue: { getAll: () => of([]) } },
         { provide: MachineService, useValue: { getAll: () => of([]) } },

@@ -14,6 +14,7 @@ import { of, throwError } from 'rxjs';
 import { LinesComponent } from './lines.component';
 import { LineService } from '../../../core/services/line.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 class FakeLineService {
   fail = false;
@@ -28,6 +29,8 @@ describe('LinesComponent load failures', () => {
     await TestBed.configureTestingModule({
       imports: [LinesComponent, NoopAnimationsModule],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: LineService, useClass: FakeLineService },
         { provide: TranslationService, useValue: { translate: (key: string) => key, dir: () => 'ltr' } },
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },

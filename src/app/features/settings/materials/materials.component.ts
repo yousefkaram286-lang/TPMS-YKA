@@ -18,6 +18,7 @@ import { Material } from '../../../core/models/material.model';
 import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-settings-materials',
@@ -44,7 +45,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
             <mat-icon class="search-icon">search</mat-icon>
             <input type="text" [placeholder]="translation.translate('settings.materials.search')" [(ngModel)]="searchTerm" (ngModelChange)="applyFilter()">
           </div>
-          <button  color="primary" class="btn-primary  " (click)="openDialog()">
+          <button  color="primary" class="btn-primary  " *ngIf="rights.create" (click)="openDialog()">
             <mat-icon>add</mat-icon> {{ translation.translate('settings.materials.add') }}
           </button>
         </div>
@@ -88,10 +89,10 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
             <th mat-header-cell *matHeaderCellDef class="actions-col"> {{ translation.translate('settings.materials.table.actions') }} </th>
             <td mat-cell *matCellDef="let element" class="actions-col">
               <div class="table-actions">
-                <button mat-icon-button class="action-btn" [title]="translation.translate('common.edit')" (click)="openDialog(element)">
+                <button mat-icon-button class="action-btn" [title]="translation.translate('common.edit')" *ngIf="rights.edit" (click)="openDialog(element)">
                   <mat-icon>edit</mat-icon>
                 </button>
-                <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('common.delete')" (click)="deleteMaterial(element)">
+                <button mat-icon-button class="action-btn delete-btn" [title]="translation.translate('common.delete')" *ngIf="rights.delete" (click)="deleteMaterial(element)">
                   <mat-icon>delete</mat-icon>
                 </button>
               </div>
@@ -109,7 +110,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
         [title]="translation.translate('settings.materials.empty.title')"
         [description]="translation.translate('settings.materials.empty.desc')"
       >
-        <button class="btn-primary btn-sm" (click)="openDialog()">
+        <button class="btn-primary btn-sm" *ngIf="rights.create" (click)="openDialog()">
           <mat-icon>add</mat-icon> {{ translation.translate('settings.materials.add') }}
         </button>
       </app-empty-state>
@@ -180,6 +181,10 @@ export class MaterialsSettingsComponent implements OnInit {
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
+
+  private permissions = inject(PermissionService);
+  /** Settings follows the matrix like every other screen. */
+  readonly rights = this.permissions.rights('settings');
 
   materials: Material[] = [];
   filteredMaterials: Material[] = [];

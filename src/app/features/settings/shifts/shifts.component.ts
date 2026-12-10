@@ -15,6 +15,7 @@ import { StatusBadgeComponent } from '../../../shared/components/status-badge/st
 import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-shifts',
@@ -45,7 +46,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
               <mat-icon>close</mat-icon>
             </button>
           </div>
-          <button class="btn-primary" (click)="openDialog()">
+          <button class="btn-primary" *ngIf="rights.create" (click)="openDialog()">
             <mat-icon>add</mat-icon> {{ translation.translate('settings.shifts.add') }}
           </button>
         </div>
@@ -68,7 +69,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
             [title]="translation.translate('settings.shifts.empty.title')"
             [description]="translation.translate('settings.shifts.empty.desc')"
           >
-            <button class="btn-primary btn-sm" (click)="openDialog()">
+            <button class="btn-primary btn-sm" *ngIf="rights.create" (click)="openDialog()">
               <mat-icon>add</mat-icon> {{ translation.translate('settings.shifts.add') }}
             </button>
           </app-empty-state>
@@ -114,10 +115,10 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
                 <th mat-header-cell *matHeaderCellDef class="actions-col"> {{ translation.translate('settings.shifts.table.actions') }} </th>
                 <td mat-cell *matCellDef="let element" class="actions-col">
                   <div class="table-actions">
-                    <button mat-icon-button (click)="openDialog(element)" class="action-btn" [title]="translation.translate('common.edit')">
+                    <button mat-icon-button *ngIf="rights.edit" (click)="openDialog(element)" class="action-btn" [title]="translation.translate('common.edit')">
                       <mat-icon>edit</mat-icon>
                     </button>
-                    <button mat-icon-button (click)="deleteShift(element)" class="action-btn delete-btn" [title]="translation.translate('common.delete')">
+                    <button mat-icon-button *ngIf="rights.delete" (click)="deleteShift(element)" class="action-btn delete-btn" [title]="translation.translate('common.delete')">
                       <mat-icon>delete</mat-icon>
                     </button>
                   </div>
@@ -292,6 +293,10 @@ export class ShiftsComponent implements OnInit {
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);
   readonly translation = inject(TranslationService);
+
+  private permissions = inject(PermissionService);
+  /** Settings follows the matrix like every other screen. */
+  readonly rights = this.permissions.rights('settings');
 
   shifts: Shift[] = [];
   filteredShifts: Shift[] = [];

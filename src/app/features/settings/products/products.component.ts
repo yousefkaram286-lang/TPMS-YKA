@@ -19,6 +19,7 @@ import { ProductDialogComponent } from './product-dialog.component';
 import { TranslationService } from '../../../core/services/translation.service';
 
 import { DataErrorComponent } from '../../../shared/components/data-error/data-error.component';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 @Component({
     selector: 'app-products',
@@ -48,7 +49,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
               <mat-icon>close</mat-icon>
             </button>
           </div>
-          <button class="btn-primary" (click)="openDialog()">
+          <button class="btn-primary" *ngIf="rights.create" (click)="openDialog()">
             <mat-icon>add</mat-icon> {{ translation.translate('settings.products.add') }}
           </button>
         </div>
@@ -70,7 +71,7 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
             icon="inventory_2"
             [title]="translation.translate('settings.products.empty.title')"
             [description]="translation.translate('settings.products.empty.desc')">
-            <button class="btn-primary btn-sm" (click)="openDialog()">
+            <button class="btn-primary btn-sm" *ngIf="rights.create" (click)="openDialog()">
               <mat-icon>add</mat-icon> {{ translation.translate('settings.products.add') }}
             </button>
           </app-empty-state>
@@ -164,10 +165,10 @@ import { DataErrorComponent } from '../../../shared/components/data-error/data-e
                 <th mat-header-cell *matHeaderCellDef class="actions-col"> {{ translation.translate('settings.products.table.actions') }} </th>
                 <td mat-cell *matCellDef="let element" class="actions-col">
                   <div class="table-actions">
-                    <button mat-icon-button (click)="openDialog(element)" class="action-btn" [title]="translation.translate('settings.common.edit')">
+                    <button mat-icon-button *ngIf="rights.edit" (click)="openDialog(element)" class="action-btn" [title]="translation.translate('settings.common.edit')">
                       <mat-icon>edit</mat-icon>
                     </button>
-                    <button mat-icon-button (click)="deleteProduct(element)" class="action-btn delete-btn" [title]="translation.translate('settings.common.delete')">
+                    <button mat-icon-button *ngIf="rights.delete" (click)="deleteProduct(element)" class="action-btn delete-btn" [title]="translation.translate('settings.common.delete')">
                       <mat-icon>delete</mat-icon>
                     </button>
                   </div>
@@ -355,6 +356,10 @@ export class ProductsComponent implements OnInit {
   private releaseService = inject(OutputReleaseService);
   private dialog = inject(MatDialog);
   readonly translation = inject(TranslationService);
+
+  private permissions = inject(PermissionService);
+  /** Settings follows the matrix like every other screen. */
+  readonly rights = this.permissions.rights('settings');
 
   products: Product[] = [];
   filteredProducts: Product[] = [];

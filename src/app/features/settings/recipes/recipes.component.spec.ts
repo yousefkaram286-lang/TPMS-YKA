@@ -10,6 +10,7 @@ import { RecipeService } from '../../../core/services/recipe.service';
 import { ProductService } from '../../../core/services/product.service';
 import { MaterialService } from '../../../core/services/material.service';
 import { ProductionService } from '../../../core/services/production.service';
+import { PermissionService } from '../../../core/permissions/permission.service';
 
 describe('RecipesComponent delete guard', () => {
   let recipeService: any;
@@ -25,6 +26,8 @@ describe('RecipesComponent delete guard', () => {
     await TestBed.configureTestingModule({
       imports: [RecipesComponent, NoopAnimationsModule],
       providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: RecipeService, useValue: recipeService },
         { provide: ProductService, useValue: { getAll: () => of([]) } },
         { provide: MaterialService, useValue: { getAll: () => of([]) } },
