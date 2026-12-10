@@ -308,6 +308,13 @@ describe('ReportService', () => {
     });
   });
 
+  afterEach(() => {
+    // The language is persisted; a spec that ends in Arabic must not leave later
+    // specs (the login and user screens assert English text) in Arabic.
+    TestBed.inject(TranslationService).setLanguage('en');
+    localStorage.removeItem('tpms.language');
+  });
+
   describe('PDF table column order', () => {
     function captureTable(language: 'en' | 'ar', head: string[][], body: string[][], styles?: Record<number, object>): any {
       TestBed.inject(TranslationService).setLanguage(language);
