@@ -548,7 +548,10 @@ export class ReportService {
     const widestToken = (text: string, fontSize: number): number =>
       String(text ?? '').split(/\s+/).reduce((widest, token) => Math.max(widest, measure(token, fontSize)), 0);
 
-    const available = doc.internal.pageSize.getWidth() - 28; // left + right margin
+    // Left + right margin, less a small safety strip: the table layer adds its own
+    // borders on top of the cell widths, and without the strip it warns that a
+    // couple of units could not fit the page.
+    const available = doc.internal.pageSize.getWidth() - 28 - 4;
 
     // Floor: the widest word in the header or in any body cell of that column.
     const floor = headers.map((header, column) => {
