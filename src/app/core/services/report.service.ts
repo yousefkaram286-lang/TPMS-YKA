@@ -470,7 +470,9 @@ export class ReportService {
         ? { columnStyles: { ...this.arabicWidths, ...(columnStylesOverride ?? {}) } }
         : { columnStyles: { ...this.buildColumnStyles(head[0]?.length ?? 0), ...(columnStylesOverride ?? {}) } }),
       ...(avoidRowSplit ? { rowPageBreak: 'avoid' as const } : {}),
-      ...(v.footer === false ? {} : { didDrawPage: (data: { pageNumber: number }) => this.addPageFooter(doc, data.pageNumber) })
+      // The page number on the footer is the DOCUMENT page, not the table's own
+      // counter: a table that starts on page 2 was being stamped "page 1".
+      ...(v.footer === false ? {} : { didDrawPage: () => this.addPageFooter(doc, doc.getCurrentPageInfo().pageNumber) })
     });
 
     return (doc as any).lastAutoTable?.finalY ?? startY;
