@@ -1,0 +1,54 @@
+import { ReportService } from '/tmp/port/src/app/core/services/report.service.ts';
+import { buildReport } from '/tmp/port/src/app/features/reports/reports.service.ts';
+import { EN } from '/tmp/port/src/app/core/i18n/en.ts';
+import * as fonts from '/tmp/port/src/app/core/utils/pdf-arabic-font.ts';
+import fs from 'node:fs';
+
+const interpolate = (text, params) => (params
+  ? String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] ?? `{${name}}`))
+  : text);
+globalThis.__translation = {
+  t: (key, params) => interpolate(EN[key] ?? key, params),
+  translate: (key, params) => interpolate(EN[key] ?? key, params),
+  isArabic: () => false,
+  dir: () => 'ltr',
+  currentLanguage: () => 'en'
+};
+
+const day = (n) => new Date(2026, 11, n);
+const production = (id, date, lineId, productId, presses, produced) => ({ id, date, lineId, productId, shiftId: 'sh1', presses, produced, piecesPerPress: 10.5 });
+const productions = [production('p1','2026-12-08','l1','pr1',80,840), production('p2','2026-12-09','l1','pr1',91,955.5), production('p3','2026-12-09','l2','pr2',96,6144)];
+const sessions = [
+  { id: 's1', date: '2026-12-08', lineId: 'l1', overtimeHours: 0, notes: '', dailyLineTime: [{ lineId: 'l1', overtimeHours: 0, downtimeMinutes: 30, downtimeReason: 'breakdown', notes: '' }] },
+  { id: 's2', date: '2026-12-09', lineId: 'l1', overtimeHours: 2, notes: '', dailyLineTime: [{ lineId: 'l1', overtimeHours: 2, downtimeMinutes: 45, downtimeReason: 'power', notes: '' }] },
+  { id: 's3', date: '2026-12-09', lineId: 'l2', overtimeHours: 0, notes: '', dailyLineTime: [{ lineId: 'l2', overtimeHours: 0, downtimeMinutes: 20, downtimeReason: 'cleaning', notes: '' }] }
+];
+const materials = [
+  { id: 'm1', date: '2026-12-08', lineId: 'l1', productId: 'pr1', mixCount: 2,
+    materials: [{ materialId: 'mat1', materialName: 'Cement', unit: 'kg', actualQuantity: 200, theoreticalQuantity: 190, unitCost: 2, totalCost: 400, dimensionOk: true },
+                { materialId: 'mat2', materialName: 'Sand', unit: 'kg', actualQuantity: 3250, theoreticalQuantity: 3200, unitCost: 0.5, totalCost: 1625, dimensionOk: true }] }
+];
+const releases = [{ id: 'r1', releaseDate: '2026-12-09', lineId: 'l1', productId: 'pr1', releasedQuantity: 500 }];
+const lines = [{ id: 'l1', name: 'Line 1' }, { id: 'l2', name: 'Line 2' }];
+const products = [{ id: 'pr1', name: 'Solid Block' }, { id: 'pr2', name: 'Hollow Block' }];
+const source = { productions, sessions, materials, tests: [], releases, lines, products, costs: [] };
+const range = { startDate: '2026-12-01', endDate: '2026-12-10', preset: 'custom', label: 'custom' };
+
+const service = new ReportService();
+const out = [];
+for (const kind of ['downtime', 'lines', 'output', 'costs', 'efficiency']) {
+  const report = buildReport(kind, { from: range.startDate, to: range.endDate, lineId: '', productId: '' }, source);
+  const params = { type: kind, range, productions, sessions, materials, qualityTests: [], releases, products, shifts: [{ id: 'sh1', name: 'Morning' }], lines, materialsMaster: [], unitCostsMaster: [], report };
+  await service.loadPdfLibraries();
+  // esbuild's CJS interop leaves the module object where the app expects the class.
+  const pdfMod = service.pdf;
+  if (pdfMod && typeof pdfMod !== 'function') service.pdf = pdfMod.default ?? pdfMod.jsPDF ?? pdfMod;
+  const tableMod = service.pdfTable;
+  if (tableMod && typeof tableMod !== 'function') service.pdfTable = tableMod.default ?? tableMod;
+  const doc = service.buildPdfDoc(params, fonts);
+  const bytes = doc.output('arraybuffer');
+  const file = `${process.argv[2] ?? '/tmp/pdf-render'}/${kind}.pdf`;
+  fs.writeFileSync(file, Buffer.from(bytes));
+  out.push({ kind, pages: doc.getNumberOfPages(), bytes: bytes.byteLength, rows: report.rows.length, kpis: report.kpis.length });
+}
+console.log(JSON.stringify(out));
