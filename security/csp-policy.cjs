@@ -54,12 +54,15 @@ const ISOLATED_DIRECTIVES = {
 const PRODUCTION_DIRECTIVES = {
   'default-src': ["'self'"],
   'script-src': ["'self'"],
-  // Angular's production build defers the critical stylesheet with
-  // <link rel="stylesheet" media="print" onload="this.media='all'">. Without this
-  // hash the inline handler is blocked and the app renders unstyled.
-  // 'unsafe-hashes' is what makes a hash apply to an event-handler attribute;
-  // without it the hash is ignored and the handler is blocked.
-  'script-src-attr': ["'unsafe-hashes'", "'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='"],
+  // No script-src-attr at all: the shipped document has no inline event handler.
+  // The policy used to carry 'unsafe-hashes' plus a hash for Angular's deferred
+  // stylesheet handler (onload="this.media='all'"); the current production build
+  // ships that stylesheet as <link rel="stylesheet" href="styles-*.css"
+  // media="print" data-beasties-media="all"> with NO handler, and a second
+  // unconditional stylesheet link, so the handler hash was a stale permission.
+  // npm run csp:hash and npm run smoke:csp both check this against the actual
+  // build and fail if a handler appears again, so the directive is only added
+  // back when an artifact needs it (IV-09).
   // No web fonts: the application ships system font stacks, so nothing outside
   // this origin needs to be allowed for styles or fonts.
   'style-src': ["'self'", "'unsafe-inline'"],
