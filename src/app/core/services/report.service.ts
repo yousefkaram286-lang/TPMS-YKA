@@ -454,12 +454,17 @@ export class ReportService {
     const gap = 4;
     const cardW = (availableW - (cols - 1) * gap) / cols;
     const cardH = 22;
+    // The grid follows the page direction: in Arabic the first card is the rightmost one
+    // and its accent bar sits on the right, because that is where the eye starts. Laid out
+    // left to right on an RTL page, the KPIs read in reverse - the Production report showed
+    // "products, presses, produced" instead of "produced, presses, products".
+    const rtl = this.translation.isArabic();
 
     let y = startY;
     cards.forEach((card, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const cx = x + col * (cardW + gap);
+      const cx = rtl ? pageW - x - cardW - col * (cardW + gap) : x + col * (cardW + gap);
       const cy = y + row * (cardH + gap);
 
       doc.setFillColor(...this.WHITE);
@@ -467,17 +472,20 @@ export class ReportService {
       doc.roundedRect(cx, cy, cardW, cardH, 2, 2, 'FD');
 
       doc.setFillColor(...card.color);
-      doc.rect(cx, cy, 3, cardH, 'F');
+      doc.rect(rtl ? cx + cardW - 3 : cx, cy, 3, cardH, 'F');
 
-      doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'bold');
+      const textX = rtl ? cx + cardW - 8 : cx + 8;
+      const textOptions = rtl ? { align: 'right' as const } : undefined;
+
+      doc.setFont(rtl ? this.ARABIC_FONT : 'helvetica', 'bold');
       doc.setFontSize(13);
       doc.setTextColor(...this.TEXT_DARK);
-      doc.text(card.value, cx + 8, cy + 10);
+      doc.text(card.value, textX, cy + 10, textOptions);
 
-      doc.setFont(this.translation.isArabic() ? this.ARABIC_FONT : 'helvetica', 'normal');
+      doc.setFont(rtl ? this.ARABIC_FONT : 'helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(...this.TEXT_MED);
-      doc.text(card.label, cx + 8, cy + 16);
+      doc.text(card.label, textX, cy + 16, textOptions);
     });
 
     const totalRows = Math.ceil(cards.length / cols);
