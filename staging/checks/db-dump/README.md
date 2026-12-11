@@ -26,6 +26,29 @@ It writes three files into the output directory:
   the live database.
 - `tpms-public-<stamp>.sql.sha256` - so a later restore uses the file that was checked.
 
+## Where the file goes, and how long it is kept
+
+A password in the vault is permission to connect, not permission to take the factory's
+data wherever it is convenient. The dump is a copy of production, so it is handled as one.
+
+- **Source and scope**: the TPMS Supabase project, schema `public` only - every table in
+  that schema, its definition and its rows. No other schema, no `auth` schema, no roles, no
+  extensions.
+- **Connection**: read-only. The script exports
+  `PGOPTIONS='-c default_transaction_read_only=on'`, so the session itself refuses a write,
+  on top of `pg_dump`'s own read-only serializable transaction. It runs on a connection
+  string given for this job and nothing else.
+- **Destination**: the directory passed on the command line, which is this agent's private
+  workspace (`/downloads/db-dump`). Not the shared `04-active-development` Drive folder -
+  that folder is for review material, not for a copy of his factory data. The dump is never
+  uploaded there, never attached to a message, and never sent to anyone.
+- **Retention**: kept until the delete guard and the entry stamp are applied and verified,
+  and in any case deleted within 14 days of the dump. The script prints that line at the
+  end of every run so the date is on the record.
+
+The declaration is printed at the start of every run, so the scope is stated in the same
+output that holds the result rather than only in this file.
+
 ## What it proves, and what it does not
 
 `verify-counts.mjs` reads the dump as text, counts the rows inside every

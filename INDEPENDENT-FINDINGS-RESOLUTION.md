@@ -74,14 +74,21 @@ Two guards come out of the same decision.
    only policies are `tpms_admin_all` (ALL, `public.tpms_is_admin()`) and
    `tpms_user_select` (SELECT, any role), so an admin can delete and an entry user cannot
    write at all. Read from the migrations in this repository (15 tables, 35 policies) and
-   from the seven data tables read on the production dashboard on 11 December 2026. The
-   guard therefore has to widen writes while narrowing deletes: INSERT and UPDATE for any
-   authenticated account with a role, DELETE for admins only. That widening is a
-   permission change on production and is shown to him before it is applied.
+   from the seven data tables read on the production dashboard on 11 December 2026.
+
+   His answer covers viewing, not writing. The entry is two named engineers - one on
+   production, quality and materials, one on maintenance - so writes are scoped to a named
+   entry role, or to those two named accounts, and only on the operational tables they
+   actually enter: productions, production_sessions, materials, quality_tests,
+   output_releases. The ordinary User role stays as it is, settings and master data are
+   untouched, and DELETE stays with admin. That is a permission change on production and is
+   shown to him before it is applied.
 2. **A record says who entered it.** Every table already carries `created_at` and
    `updated_at`; none carries a user column. The proposal is `created_by` and `updated_by`
-   defaulted to `auth.uid()` with an update trigger - not an audit trail, just enough that
-   a wrong figure can be traced to the person who can explain it.
+   defaulted to `auth.uid()` with an update trigger on `updated_by` - not an audit trail,
+   just enough that a wrong figure can be traced to the person who can explain it. The two
+   columns are server-side only: a value supplied by the client is never accepted for them,
+   so nobody can stamp a row as someone else.
 
 Order of work, as he set it: the full database dump first (the Free plan has no backups, so
 until one is taken there is nothing to restore from), then the delete guard and the entry

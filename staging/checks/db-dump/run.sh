@@ -39,6 +39,21 @@ if [ -z "$PGHOST" ] || [ -z "$PGPASSWORD" ]; then
   echo "FAIL: the connection string has no host or no password" >&2
   exit 1
 fi
+
+# The connection is for reading only. pg_dump already runs inside a read-only
+# serializable transaction; this makes the whole session read-only, including
+# the count queries, so a write cannot happen even by mistake.
+export PGOPTIONS='-c default_transaction_read_only=on'
+
+echo "declaration:"
+echo "  source:      $PGUSER@$PGHOST:$PGPORT/$PGDATABASE, schema public only"
+echo "  scope:       every table in public - schema and rows. No other schema,"
+echo "               no auth schema, no roles, no extensions."
+echo "  session:     read-only (default_transaction_read_only=on)."
+echo "  destination: $out - this agent's private workspace."
+echo "  retention:   kept until the delete guard and the entry stamp are applied"
+echo "               and verified, and never longer than 14 days. Never uploaded,"
+echo "               never attached to a message, never in the shared Drive folder."
 echo "target: $PGUSER@$PGHOST:$PGPORT/$PGDATABASE"
 
 tables=$(psql -At -c "select tablename from pg_tables where schemaname='public' order by 1")
@@ -79,4 +94,6 @@ fi
 echo
 echo "dump:  $dump"
 echo "counts: $live"
+echo "retention: delete $dump and $live once the delete guard and the entry stamp are"
+echo "           applied and verified, and in any case within 14 days of $(date +%Y-%m-%d)."
 echo "RESULT: PASS"
