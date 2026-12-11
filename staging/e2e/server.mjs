@@ -302,6 +302,12 @@ const server = http.createServer(async (req, res) => {
       if (fail === 'network') return req.socket.destroy();
       if (fail === '401') return send(res, 401, { code: '401', message: 'JWT expired', details: 'the fixture was told to answer 401' });
       if (fail === '403') return send(res, 403, { code: '42501', message: 'permission denied for table ' + table, details: 'the fixture was told to answer 403' });
+      // 'delay' is a failure that arrives late, not a slow success: the read waits,
+      // then fails, which is the shape that used to leave the skeleton on screen.
+      if (fail === 'delay') {
+        await new Promise(resolve => setTimeout(resolve, scenario.delayMs || 1500));
+        return send(res, 500, { code: '57014', message: 'canceling statement due to statement timeout' });
+      }
     }
     if (scenario.delayMs && wantsThisTable) await new Promise(resolve => setTimeout(resolve, scenario.delayMs));
     if (!account) return send(res, 401, { code: '401', message: 'JWT missing' });

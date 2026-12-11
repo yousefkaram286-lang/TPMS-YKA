@@ -149,6 +149,14 @@ const waitFor = async (cdp, expression, timeoutMs = 15000, label = expression) =
   throw new Error(`timed out waiting for ${label}`);
 };
 
+/**
+ * A real network failure cannot come from the fixture: the driver forwards the request
+ * itself, so a destroyed socket upstream becomes an HTTP 502 and the app reports a query
+ * failure. To produce the shape the app sees when the connection dies, the request is
+ * failed at the protocol level instead.
+ */
+let networkFault = { active: false, tables: null };
+
 const control = async (body) => {
   await fetch(`${FIXTURE}/__control`, { method: 'POST', body: JSON.stringify(body) });
 };
@@ -225,19 +233,97 @@ const scenarios = {
     check('the app booted', state.rootHtmlLength > 0, `${state.rootHtmlLength} chars in app-root`);
   },
 
+  async buttons(cdp) {
+    // What the page offers to click, and with which classes: used when a scenario's
+    // selector stops matching after a UI change.
+    await cdp.send('Page.navigate', { url: APP });
+    await login(cdp);
+    await waitFor(cdp, `!!document.querySelector('.dashboard-content, .error-state')`, 25000, 'the dashboard').catch(() => false);
+    const dump = await evaluate(cdp, `(() => ({
+      path: location.pathname,
+      presets: document.querySelectorAll('.preset-btn').length,
+      selects: document.querySelectorAll('select').length,
+      buttons: [...document.querySelectorAll('button')].slice(0, 25).map(b => ({ cls: b.className, text: (b.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30) }))
+    }))()`);
+    console.log(JSON.stringify(dump, null, 2));
+    check('the dashboard offers controls', dump.buttons.length > 0, `${dump.presets} preset buttons, ${dump.selects} selects`);
+  },
+
+  async authExpired(cdp) {
+    // Approved behaviour: a 401 is an expired session, so the app signs out and lands on
+    // Login. No Retry, and nothing from the old session may stay on screen.
+    await control({ fail: 'none', delayMs: 0 });
+    await cdp.send('Page.navigate', { url: APP });
+    await login(cdp);
+    await waitFor(cdp, `!!document.querySelector('.dashboard-content')`, 25000, 'the dashboard with data');
+    const before = await evaluate(cdp, `(() => ({
+      path: location.pathname,
+      text: (document.querySelector('.dashboard-content')?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    }))()`);
+    check('the dashboard shows data before the session expires', before.text.length > 0, before.text);
+
+    await control({ fail: '401', once: false, tables: ['productions', 'production_sessions', 'material_records', 'quality_tests', 'output_releases'] });
+    await evaluate(cdp, `(() => {
+      const chip = [...document.querySelectorAll('.filter-chip')].find(c => !c.classList.contains('filter-chip--active'));
+      chip.click();
+      return true;
+    })()`);
+
+    const signedOut = await waitFor(cdp, `location.pathname === '/login'`, 20000, 'the sign-out redirect').catch(() => false);
+    check('a 401 signs the user out to Login', Boolean(signedOut), await evaluate(cdp, 'location.pathname'));
+    const after = await evaluate(cdp, `(() => ({
+      retry: !!document.querySelector('.error-state button'),
+      errorState: !!document.querySelector('.error-state'),
+      dashboard: !!document.querySelector('.dashboard-content'),
+      loginForm: document.querySelectorAll('form input').length,
+      bodyText: (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    }))()`);
+    check('no Retry is offered for an expired session', !after.retry);
+    check('the Login form is what remains on screen', after.loginForm >= 2, `${after.loginForm} inputs`);
+    check('no data from the expired session is still displayed', !after.dashboard && !before.text.split(' ')[0].includes(after.bodyText.split(' ')[0]), after.bodyText);
+    await control({ fail: 'none', delayMs: 0 });
+  },
+
   async failure(cdp, mode, expectedReason) {
     await control({ fail: 'none', delayMs: 0 });
     await cdp.send('Page.navigate', { url: APP });
     await login(cdp);
     await waitFor(cdp, `!document.querySelector('input[type="password"]')`, 25000, 'the dashboard');
-    // Make the NEXT read fail in the shape under test, then reopen the page: the
-    // failure has to surface on the load the user did not have to ask for twice, and
-    // the session survives the reload, so nothing is clicked to make it appear.
-    await control({ fail: mode, once: true, delayMs: mode === 'delay' ? 1500 : 0 });
-    await cdp.send('Page.reload', { ignoreCache: false });
+    // Arm the failure for the DATA tables only, then reload the dashboard from inside
+    // the app by picking another day - the same thing a user does. The auth endpoints
+    // are left healthy on purpose: a 401 there is an expired session and belongs to the
+    // sign-out path, which is a behaviour decision still open, not this scenario.
+    // Not `once`: picking another day can start a load that supersedes the one already
+    // in flight, and a superseded load's failure is (correctly) discarded. The failure
+    // has to hold for every data read until the scenario clears it.
+    await control({
+      fail: mode,
+      once: false,
+      delayMs: mode === 'delay' ? 1500 : 0,
+      tables: ['productions', 'production_sessions', 'material_records', 'quality_tests', 'output_releases']
+    });
+    if (mode === 'network') networkFault = { active: true, tables: ['productions', 'production_sessions', 'material_records', 'quality_tests', 'output_releases'] };
+    const triggered = await evaluate(cdp, `(() => {
+      const chips = [...document.querySelectorAll('.filter-chip')];
+      const target = chips.find(chip => !chip.classList.contains('filter-chip--active'));
+      if (!target) return 'no-preset';
+      target.click();
+      return target.innerText.trim();
+    })()`);
+    check(`a data reload was triggered from inside the app (${triggered})`, triggered !== 'no-preset');
     const shown = await waitFor(cdp, `!!document.querySelector('.error-state')`, 20000, 'the error state').catch(() => false);
     check(`a ${mode} failure shows the error state without an extra click`, Boolean(shown));
-    if (!shown) return;
+    if (!shown) {
+      // Say what the screen did instead, so a failing scenario is diagnosable without
+      // re-running it under a debugger.
+      const instead = await evaluate(cdp, `(() => ({
+        path: location.pathname,
+        content: !!document.querySelector('.dashboard-content'),
+        text: (document.querySelector('.dashboard-content')?.innerText ?? document.body.innerText).replace(/\s+/g, ' ').trim().slice(0, 160)
+      }))()`);
+      console.log('      instead: ' + JSON.stringify(instead));
+      return;
+    }
     const detail = await evaluate(cdp, `(() => {
       const state = document.querySelector('.error-state');
       const button = [...state.querySelectorAll('button')].find(b => /retry|إعادة/i.test(b.innerText));
@@ -247,6 +333,7 @@ const scenarios = {
     check('a Retry control is present', detail.retry);
     check('no totals are shown for a failed read', !detail.content);
     // Recovery: the fixture is healthy again, so Retry must bring the data back.
+    networkFault = { active: false, tables: null };
     await control({ fail: 'none', delayMs: 0 });
     await evaluate(cdp, `(() => {
       const button = [...document.querySelectorAll('.error-state button')].find(b => /retry|إعادة/i.test(b.innerText));
@@ -268,6 +355,13 @@ const main = async () => {
     cdp.on(async (message) => {
       if (message.method !== 'Fetch.requestPaused') return;
       const { requestId, request } = message.params;
+      const pathname = new URL(request.url).pathname;
+      const table = pathname.startsWith('/rest/v1/') ? pathname.slice('/rest/v1/'.length) : null;
+      const faulted = networkFault.active && (!networkFault.tables || (table && networkFault.tables.includes(table)));
+      if (faulted) {
+        await cdp.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionRefused' }).catch(() => undefined);
+        return;
+      }
       const response = await forward({ request });
       await cdp.send('Fetch.fulfillRequest', {
         requestId,
@@ -278,6 +372,8 @@ const main = async () => {
     });
 
     if (SCENARIO === 'debug') await scenarios.debug(cdp);
+    else if (SCENARIO === 'buttons') await scenarios.buttons(cdp);
+    else if (SCENARIO === 'auth-expired') await scenarios.authExpired(cdp);
     else if (SCENARIO === 'smoke') await scenarios.smoke(cdp);
     else if (SCENARIO === '401') await scenarios.failure(cdp, '401', 'authentication');
     else if (SCENARIO === '403') await scenarios.failure(cdp, '403', 'permission');

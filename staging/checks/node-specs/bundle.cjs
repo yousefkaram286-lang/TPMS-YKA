@@ -23805,26 +23805,22 @@ function snapshotBound(rows, createdAtColumn) {
   return bound;
 }
 var KEYSET_MAX_ROWS = 5e5;
-async function fetchKeysetRows(page, dateColumn, map13, createdAtColumn) {
+async function fetchKeysetRows(page, dateColumn, map13, watermark = null) {
   const rows = [];
   let cursor = null;
-  let watermark = null;
-  let firstPage = true;
-  while (rows.length < KEYSET_MAX_ROWS) {
+  while (true) {
     const { data, error } = await page(cursor, watermark);
     if (error) throw error;
     const batch = data ?? [];
     if (pageExhausted(batch)) return rows;
     rows.push(...batch);
-    if (firstPage && createdAtColumn) {
-      watermark = snapshotBound(batch, createdAtColumn);
-      firstPage = false;
+    if (rows.length > KEYSET_MAX_ROWS) {
+      throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
     }
     const next = nextCursor(batch, dateColumn, map13);
     if (!next) return rows;
     cursor = next;
   }
-  throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
 }
 
 // src/app/core/services/production.service.ts
@@ -32149,15 +32145,25 @@ var ProductionService = class {
       updated_at: production2.updatedAt ?? null
     };
   }
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  async newestCreatedAt() {
+    const { data, error } = await this.supabaseService.client.from(this.tableName).select("created_at").order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    const rows = data ?? [];
+    return rows[0]?.created_at ?? null;
+  }
   getAll(range) {
-    const page = (after, watermark) => {
-      let query = this.supabaseService.client.from(this.tableName).select("*");
-      if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
-      if (watermark) query = query.lte("created_at", watermark);
-      if (after) query = query.or(keysetFilter("date", after));
-      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
-    };
-    return (0, import_rxjs.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
+    return (0, import_rxjs.from)((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after, bound) => {
+        let query = this.supabaseService.client.from(this.tableName).select("*");
+        if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
+        if (bound) query = query.lte("created_at", bound);
+        if (after) query = query.or(keysetFilter("date", after));
+        return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), watermark);
+    })()).pipe(
       (0, import_operators.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators.catchError)((err) => (0, import_rxjs.throwError)(() => err))
     );
@@ -32352,15 +32358,25 @@ var ProductionSessionService = class {
       updated_at: session.updatedAt ?? null
     };
   }
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  async newestCreatedAt() {
+    const { data, error } = await this.supabaseService.client.from(this.tableName).select("created_at").order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    const rows = data ?? [];
+    return rows[0]?.created_at ?? null;
+  }
   getAll(range) {
-    const page = (after, watermark) => {
-      let query = this.supabaseService.client.from(this.tableName).select("*");
-      if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
-      if (watermark) query = query.lte("created_at", watermark);
-      if (after) query = query.or(keysetFilter("date", after));
-      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
-    };
-    return (0, import_rxjs2.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
+    return (0, import_rxjs2.from)((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after, bound) => {
+        let query = this.supabaseService.client.from(this.tableName).select("*");
+        if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
+        if (bound) query = query.lte("created_at", bound);
+        if (after) query = query.or(keysetFilter("date", after));
+        return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), watermark);
+    })()).pipe(
       (0, import_operators2.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators2.catchError)((err) => (0, import_rxjs2.throwError)(() => err))
     );
@@ -32891,15 +32907,25 @@ var MaterialsService = class {
       updated_at: record.updatedAt ?? null
     };
   }
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  async newestCreatedAt() {
+    const { data, error } = await this.supabaseService.client.from(this.tableName).select("created_at").order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    const rows = data ?? [];
+    return rows[0]?.created_at ?? null;
+  }
   getAll(range) {
-    const page = (after, watermark) => {
-      let query = this.supabaseService.client.from(this.tableName).select("*");
-      if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
-      if (watermark) query = query.lte("created_at", watermark);
-      if (after) query = query.or(keysetFilter("date", after));
-      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
-    };
-    return (0, import_rxjs8.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
+    return (0, import_rxjs8.from)((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after, bound) => {
+        let query = this.supabaseService.client.from(this.tableName).select("*");
+        if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
+        if (bound) query = query.lte("created_at", bound);
+        if (after) query = query.or(keysetFilter("date", after));
+        return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), watermark);
+    })()).pipe(
       (0, import_operators8.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators8.catchError)((err) => (0, import_rxjs8.throwError)(() => err))
     );
@@ -33274,15 +33300,25 @@ var QualityService = class {
       updated_at: record.updatedAt ?? null
     };
   }
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  async newestCreatedAt() {
+    const { data, error } = await this.supabaseService.client.from(this.tableName).select("created_at").order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    const rows = data ?? [];
+    return rows[0]?.created_at ?? null;
+  }
   getAll(range) {
-    const page = (after, watermark) => {
-      let query = this.supabaseService.client.from(this.tableName).select("*");
-      if (range) query = query.gte("test_date", range.startDate).lte("test_date", range.endDate);
-      if (watermark) query = query.lte("created_at", watermark);
-      if (after) query = query.or(keysetFilter("test_date", after));
-      return query.order("test_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
-    };
-    return (0, import_rxjs9.from)(fetchKeysetRows(page, "test_date", (row) => ({ date: String(row.test_date), id: String(row.id) }), "created_at")).pipe(
+    return (0, import_rxjs9.from)((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after, bound) => {
+        let query = this.supabaseService.client.from(this.tableName).select("*");
+        if (range) query = query.gte("test_date", range.startDate).lte("test_date", range.endDate);
+        if (bound) query = query.lte("created_at", bound);
+        if (after) query = query.or(keysetFilter("test_date", after));
+        return query.order("test_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows(page, "test_date", (row) => ({ date: String(row.test_date), id: String(row.id) }), watermark);
+    })()).pipe(
       (0, import_operators9.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators9.catchError)((err) => (0, import_rxjs9.throwError)(() => err))
     );
@@ -33456,15 +33492,25 @@ var OutputReleaseService = class {
       updated_at: record.updatedAt ?? null
     };
   }
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  async newestCreatedAt() {
+    const { data, error } = await this.supabaseService.client.from(this.tableName).select("created_at").order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+    const rows = data ?? [];
+    return rows[0]?.created_at ?? null;
+  }
   getAll(range) {
-    const page = (after, watermark) => {
-      let query = this.supabaseService.client.from(this.tableName).select("*");
-      if (range) query = query.gte("release_date", range.startDate).lte("release_date", range.endDate);
-      if (watermark) query = query.lte("created_at", watermark);
-      if (after) query = query.or(keysetFilter("release_date", after));
-      return query.order("release_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
-    };
-    return (0, import_rxjs10.from)(fetchKeysetRows(page, "release_date", (row) => ({ date: String(row.release_date), id: String(row.id) }), "created_at")).pipe(
+    return (0, import_rxjs10.from)((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after, bound) => {
+        let query = this.supabaseService.client.from(this.tableName).select("*");
+        if (range) query = query.gte("release_date", range.startDate).lte("release_date", range.endDate);
+        if (bound) query = query.lte("created_at", bound);
+        if (after) query = query.or(keysetFilter("release_date", after));
+        return query.order("release_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows(page, "release_date", (row) => ({ date: String(row.release_date), id: String(row.id) }), watermark);
+    })()).pipe(
       (0, import_operators10.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators10.catchError)((err) => (0, import_rxjs10.throwError)(() => err))
     );
@@ -34747,45 +34793,86 @@ describe("keyset reads while rows are being written", () => {
     { id: "r1", date: "2026-12-10", created_at: "2026-12-10T06:00:00.000Z", quantity: 10 },
     { id: "r2", date: "2026-12-10", created_at: "2026-12-10T06:05:00.000Z", quantity: 20 },
     { id: "r3", date: "2026-12-09", created_at: "2026-12-09T06:00:00.000Z", quantity: 30 },
-    { id: "r4", date: "2026-12-09", created_at: "2026-12-09T06:05:00.000Z", quantity: 40 },
-    { id: "r5", date: "2026-12-08", created_at: "2026-12-08T06:00:00.000Z", quantity: 50 }
+    { id: "r4", date: "2026-12-08", created_at: "2026-12-09T06:05:00.000Z", quantity: 40 },
+    { id: "r7", date: "2026-12-07", created_at: "2026-12-11T08:00:00.000Z", quantity: 70 }
   ];
-  const backdated = { id: "r6", date: "2026-12-07", created_at: "2026-12-11T09:00:00.000Z", quantity: 999 };
+  const writtenDuringRead = { id: "r6", date: "2026-12-06", created_at: "2026-12-11T09:00:00.000Z", quantity: 999 };
   const pageOf = (live, size) => async (after, watermark) => {
     let list = live.filter((row) => watermark === null || row.created_at <= watermark);
     if (after) list = list.filter((row) => row.date < after.date || row.date === after.date && row.id > after.id);
     list = [...list].sort((a, b) => a.date === b.date ? a.id.localeCompare(b.id) : b.date.localeCompare(a.date));
     return { data: list.slice(0, size), error: null };
   };
-  const readWithWriteDuringPaging = async (createdAtColumn) => {
+  const readWithWriteDuringPaging = async (useBound) => {
     const live = [...population];
     const startedWith = live.map((row) => row.id);
+    const watermark = useBound ? snapshotBound(live, "created_at") : null;
     let written = false;
-    const page = async (after, watermark) => {
-      const result = await pageOf(live, 2)(after, watermark);
+    const page = async (after, bound) => {
+      const result = await pageOf(live, 2)(after, bound);
       if (!written) {
         written = true;
-        live.push(backdated);
+        live.push(writtenDuringRead);
       }
       return result;
     };
-    const rows = await fetchKeysetRows(page, "date", (row) => ({ date: row.date, id: row.id }), createdAtColumn);
+    const rows = await fetchKeysetRows(page, "date", (row) => ({ date: row.date, id: row.id }), watermark);
     return { rows, startedWith };
   };
-  it("positive control: without a snapshot bound a row written behind the cursor is returned", async () => {
-    const { rows } = await readWithWriteDuringPaging();
-    expect(rows.map((row) => row.id)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6"]);
-    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(1149);
-  });
-  it("with the snapshot bound the same read returns exactly the population it started on", async () => {
-    const { rows, startedWith } = await readWithWriteDuringPaging("created_at");
+  it("keeps a correction whose created_at is newer than the first page but older than the read", async () => {
+    const { rows, startedWith } = await readWithWriteDuringPaging(true);
     expect(rows.map((row) => row.id)).toEqual(startedWith);
-    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(150);
+    expect(rows.map((row) => row.id)).toContain("r7");
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(170);
+  });
+  it("excludes a row written during the read, even when it sorts behind the cursor", async () => {
+    const { rows } = await readWithWriteDuringPaging(true);
     expect(rows.some((row) => row.id === "r6")).toBeFalse();
   });
-  it("takes the bound from the first page, not from the clock", () => {
+  it("positive control: without a bound the same read returns the row written during it", async () => {
+    const { rows } = await readWithWriteDuringPaging(false);
+    expect(rows.some((row) => row.id === "r6")).toBeTrue();
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(1169);
+  });
+  it("the old first-page bound loses r7 and the population bound keeps it", async () => {
+    const firstPageBound = snapshotBound(population.slice(0, 2), "created_at");
+    const withFirstPageBound = await fetchKeysetRows(
+      pageOf(population, 2),
+      "date",
+      (row) => ({ date: row.date, id: row.id }),
+      firstPageBound
+    );
+    expect(withFirstPageBound.map((row) => row.id)).not.toContain("r7");
+    const withPopulationBound = await fetchKeysetRows(
+      pageOf(population, 2),
+      "date",
+      (row) => ({ date: row.date, id: row.id }),
+      snapshotBound(population, "created_at")
+    );
+    expect(withPopulationBound.map((row) => row.id)).toContain("r7");
+  });
+  it("takes the bound from the population, not from the first page", () => {
+    expect(snapshotBound(population, "created_at")).toBe("2026-12-11T08:00:00.000Z");
     expect(snapshotBound(population.slice(0, 2), "created_at")).toBe("2026-12-10T06:05:00.000Z");
     expect(snapshotBound([], "created_at")).toBeNull();
-    expect(snapshotBound([{ id: "x", date: "2026-12-10" }], "created_at")).toBeNull();
+  });
+});
+describe("keyset ceiling", () => {
+  it("returns a population of exactly KEYSET_MAX_ROWS as complete", async () => {
+    let served = 0;
+    const rows = await fetchKeysetRows(async () => {
+      const start = served;
+      served += 1e3;
+      const batch = start < KEYSET_MAX_ROWS ? Array.from({ length: Math.min(1e3, KEYSET_MAX_ROWS - start) }, (_, i) => ({ id: "x" + (start + i), date: "2026-12-10" })) : [];
+      return { data: batch, error: null };
+    }, "date", (row) => ({ date: String(row.date), id: String(row.id) }));
+    expect(rows.length).toBe(KEYSET_MAX_ROWS);
+  });
+  it("refuses a population that goes past the limit", async () => {
+    let pages = 0;
+    await expectAsync(fetchKeysetRows(async () => {
+      const start = pages++ * 1e3;
+      return { data: Array.from({ length: 1e3 }, (_, i) => ({ id: "x" + (start + i), date: "2026-12-10" })), error: null };
+    }, "date", (row) => ({ date: String(row.date), id: String(row.id) }))).toBeRejectedWithError(/refusing to compute from a partial set/);
   });
 });

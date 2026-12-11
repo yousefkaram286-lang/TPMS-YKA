@@ -60,24 +60,43 @@ export class MaterialsService {
     };
   }
 
+  /** The newest created_at that exists right now: the bound a paged read is held to. */
+  private async newestCreatedAt(): Promise<string | null> {
+    const { data, error } = await this.supabaseService.client
+      .from(this.tableName)
+      .select('created_at')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const rows = (data ?? []) as { created_at?: string }[];
+    return rows[0]?.created_at ?? null;
+  }
+
   getAll(range?: DashboardRange): Observable<MaterialRecord[]> {
     // Range-filtered in the database and read by seeking, so a capped response can
     // never become a wrong total and an insert during the read cannot shift the
     // window (see keyset-paging.util.ts). The order is the date column descending,
     // then id ascending: unique, which is what makes the cursor exact.
-    const page = (after: KeysetCursor | null, watermark: string | null) => {
-      let query = this.supabaseService.client.from(this.tableName).select('*');
-      if (range) query = query.gte('date', range.startDate).lte('date', range.endDate);
-      // Rows written after the read started are out of this snapshot, even when they
-      // sort behind the cursor (see snapshotBound in keyset-paging.util.ts).
-      if (watermark) query = query.lte('created_at', watermark);
-      if (after) query = query.or(keysetFilter('date', after));
-      return query
-        .order('date', { ascending: false })
-        .order('id', { ascending: true })
-        .range(0, ROW_PAGE_SIZE - 1);
-    };
-    return from(fetchKeysetRows<any>(page, 'date', (row: any) => ({ date: String(row.date), id: String(row.id) }), 'created_at')).pipe(
+    // The bound is the newest created_at that exists now, asked BEFORE the first page.
+    // Taking it from the first page would be wrong: a correction entered recently against
+    // an older operational date has a newer created_at than anything on page 1, and the
+    // read would drop a row that existed when it started (see keyset-paging.util.ts).
+    return from((async () => {
+      const watermark = await this.newestCreatedAt();
+      const page = (after: KeysetCursor | null, bound: string | null) => {
+        let query = this.supabaseService.client.from(this.tableName).select('*');
+        if (range) query = query.gte('date', range.startDate).lte('date', range.endDate);
+        // Rows written after the read started are out of this snapshot, even when they
+        // sort behind the cursor.
+        if (bound) query = query.lte('created_at', bound);
+        if (after) query = query.or(keysetFilter('date', after));
+        return query
+          .order('date', { ascending: false })
+          .order('id', { ascending: true })
+          .range(0, ROW_PAGE_SIZE - 1);
+      };
+      return fetchKeysetRows<any>(page, 'date', (row: any) => ({ date: String(row.date), id: String(row.id) }), watermark);
+    })()).pipe(
       map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );

@@ -66,10 +66,15 @@ export function nextCursor<T extends Record<string, unknown>>(
  * any row whose operational date is older than the page being read. Keyset paging
  * cannot exclude that row, because the row is legitimately after the cursor: the read
  * would silently return a population that never existed at one moment, with totals to
- * match. The bound is taken from the first page (the newest created_at it returned),
- * so it comes from the data rather than from the client clock, and every later page
- * asks for created_at <= bound. Rows written after the read started are then excluded
- * by construction, which is what makes the pages one snapshot.
+ * match.
+ *
+ * The bound must be the newest created_at that existed when the read STARTED - a fact
+ * about the whole population, not about the first page. Deriving it from page 1 is
+ * wrong: a correction entered today against an older operational date has a created_at
+ * newer than anything on page 1, so page 1's maximum would exclude a row that existed
+ * before the read began. The caller asks the database for the current maximum before the
+ * first page (newestCreatedAt) and passes it in, and every page then asks for
+ * created_at <= bound.
  */
 export function snapshotBound(rows: Record<string, unknown>[], createdAtColumn: string): string | null {
   let bound: string | null = null;
@@ -96,27 +101,24 @@ export async function fetchKeysetRows<T extends Record<string, unknown>>(
   page: (after: KeysetCursor | null, watermark: string | null) => PromiseLike<{ data: T[] | null; error: unknown }>,
   dateColumn: string,
   map: (row: T) => { date: string; id: string },
-  createdAtColumn?: string
+  watermark: string | null = null
 ): Promise<T[]> {
   const rows: T[] = [];
   let cursor: KeysetCursor | null = null;
-  let watermark: string | null = null;
-  let firstPage = true;
-  while (rows.length < KEYSET_MAX_ROWS) {
+  while (true) {
     const { data, error } = await page(cursor, watermark);
     if (error) throw error;
     const batch = data ?? [];
     if (pageExhausted(batch)) return rows;
     rows.push(...batch);
-    if (firstPage && createdAtColumn) {
-      // Fix the population here: from now on every page asks for rows that already
-      // existed when the first page was read.
-      watermark = snapshotBound(batch, createdAtColumn);
-      firstPage = false;
+    // The ceiling is exact: a population of exactly KEYSET_MAX_ROWS is complete and is
+    // returned. The read throws only when a page carries it past the limit, because past
+    // that point it cannot be known to be complete.
+    if (rows.length > KEYSET_MAX_ROWS) {
+      throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
     }
     const next = nextCursor(batch, dateColumn, map);
     if (!next) return rows;
     cursor = next;
   }
-  throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
 }
