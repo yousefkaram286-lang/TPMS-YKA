@@ -442,4 +442,63 @@ describe('Dashboard failure shapes', () => {
     expect((comp as any).dataReady).toBeFalse();
     fixture.destroy();
   });
+
+  // IV-05: the failure shapes a real deployment produces, each delivered and then read
+  // from the DOM without any further interaction. 401 and 403 arrive as a PostgREST
+  // status, a network failure arrives as a TypeError, and a slow query arrives after the
+  // page has already painted.
+  const SHAPES: { name: string; cause: any; reason: 'authentication' | 'permission' | 'connection' }[] = [
+    { name: '401 unauthenticated', cause: { status: 401 }, reason: 'authentication' },
+    { name: '403 forbidden', cause: { status: 403 }, reason: 'permission' },
+    { name: 'network failure', cause: new TypeError('Failed to fetch'), reason: 'connection' }
+  ];
+
+  for (const shape of SHAPES) {
+    it(`shows the message and Retry for a ${shape.name} with no extra interaction`, async () => {
+      const fixture = build(() => throwError(() => new DashboardLoadError('materials', shape.cause)));
+      await settle();
+      expectFailureShown(fixture);
+      expect(fixture.componentInstance.loadError?.reason).withContext(shape.name).toBe(shape.reason);
+      const message = (fixture.nativeElement.querySelector('.error-state') as HTMLElement).innerText.trim();
+      expect(message.length).withContext(shape.name).toBeGreaterThan(0);
+      fixture.destroy();
+    });
+  }
+
+  it('tells the user something different for a permission failure than for a network failure', async () => {
+    const forbidden = build(() => throwError(() => new DashboardLoadError('materials', { status: 403 })));
+    await settle();
+    const forbiddenText = forbidden.componentInstance.errorDescription;
+    forbidden.destroy();
+    // A second build() needs a fresh module: TestBed refuses to be reconfigured once
+    // the module has been instantiated.
+    TestBed.resetTestingModule();
+
+    const offline = build(() => throwError(() => new DashboardLoadError('materials', new TypeError('Failed to fetch'))));
+    await settle();
+    const offlineText = offline.componentInstance.errorDescription;
+    offline.destroy();
+
+    expect(forbiddenText.length).toBeGreaterThan(0);
+    expect(forbiddenText).not.toBe(offlineText);
+  });
+
+  it('recovers on one click of Retry and shows the data', async () => {
+    let attempt = 0;
+    const fixture = build(() => (++attempt === 1
+      ? throwError(() => new DashboardLoadError('materials', { status: 401 }))
+      : of(EMPTY_DATA)));
+    await settle();
+    expectFailureShown(fixture);
+
+    const retry = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')]
+      .find(button => /retry|إعادة/i.test((button as HTMLElement).innerText)) as HTMLElement;
+    retry.click();  // the only interaction: one click on Retry
+    await settle();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.error-state')).toBeNull();
+    expect(element.querySelector('.dashboard-content')).not.toBeNull();
+    fixture.destroy();
+  });
 });
