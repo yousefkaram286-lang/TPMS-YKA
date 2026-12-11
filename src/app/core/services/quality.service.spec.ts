@@ -135,6 +135,7 @@ function createSupabaseMock(seed: any[] = []) {
     const b = {
       columns: '*',
       filters: [] as { col: string; val: any }[],
+      bounds: [] as { col: string; op: 'lte' | 'gte' | 'lt' | 'gt'; val: any }[],
       orderInfo: null as { col: string; desc: boolean } | null,
       // The keyset read orders by a date and then by id and pages with .range(),
       // so the fake has to hold the full order list, the seek predicate and the window.
@@ -148,6 +149,10 @@ function createSupabaseMock(seed: any[] = []) {
 
       select() { return this; },
       eq(col: string, val: any) { this.filters.push({ col, val }); return this; },
+      lte(col: string, val: any) { this.bounds.push({ col, op: 'lte', val }); return this; },
+      gte(col: string, val: any) { this.bounds.push({ col, op: 'gte', val }); return this; },
+      lt(col: string, val: any) { this.bounds.push({ col, op: 'lt', val }); return this; },
+      gt(col: string, val: any) { this.bounds.push({ col, op: 'gt', val }); return this; },
       order(col: string, opts?: { ascending?: boolean }) {
         const spec = { col, desc: opts?.ascending === false };
         this.orders.push(spec);
@@ -167,6 +172,13 @@ function createSupabaseMock(seed: any[] = []) {
           return Promise.resolve({ data: null, error: { code: '42P01', message: `relation "${this.table}" does not exist` } });
         }
         let list = [...store.values()].filter(r => matches(r, this.filters));
+        if (this.bounds.length) list = list.filter((r: any) => this.bounds.every((b: any) => {
+          const actual = r[b.col];
+          if (actual == null) return true;  // a seed written before the column existed
+          const a = String(actual);
+          const v = String(b.val);
+          return b.op === 'lte' ? a <= v : b.op === 'gte' ? a >= v : b.op === 'lt' ? a < v : a > v;
+        }));
         if (this.seek.length) list = list.filter(r => this.seek.every(p => p(r)));
         if (this.orders.length > 1) {
           list = [...list].sort((x: any, y: any) => {

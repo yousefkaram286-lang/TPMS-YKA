@@ -1,4 +1,4 @@
-import { fetchKeysetRows, keysetFilter, nextCursor, pageExhausted } from './keyset-paging.util';
+import { KeysetCursor, fetchKeysetRows, keysetFilter, nextCursor, pageExhausted, snapshotBound } from './keyset-paging.util';
 
 describe('keyset paging', () => {
   it('asks for the rows after the cursor, in the same order the query uses', () => {
@@ -56,5 +56,64 @@ describe('keyset reads', () => {
   it('surfaces an error instead of returning a partial set', async () => {
     await expectAsync(fetchKeysetRows(async () => ({ data: null, error: { message: 'row cap' } }), 'date', row => ({ date: '', id: '' })))
       .toBeRejectedWith({ message: 'row cap' } as never);
+  });
+});
+
+describe('keyset reads while rows are being written', () => {
+  interface Row extends Record<string, unknown> { id: string; date: string; created_at: string; quantity: number }
+
+  // The population that existed when the read started.
+  const population: Row[] = [
+    { id: 'r1', date: '2026-12-10', created_at: '2026-12-10T06:00:00.000Z', quantity: 10 },
+    { id: 'r2', date: '2026-12-10', created_at: '2026-12-10T06:05:00.000Z', quantity: 20 },
+    { id: 'r3', date: '2026-12-09', created_at: '2026-12-09T06:00:00.000Z', quantity: 30 },
+    { id: 'r4', date: '2026-12-09', created_at: '2026-12-09T06:05:00.000Z', quantity: 40 },
+    { id: 'r5', date: '2026-12-08', created_at: '2026-12-08T06:00:00.000Z', quantity: 50 }
+  ];
+  // A backdated entry: its operational date sorts BEHIND the cursor, so the page that
+  // has not been read yet is exactly where it would land.
+  const backdated: Row = { id: 'r6', date: '2026-12-07', created_at: '2026-12-11T09:00:00.000Z', quantity: 999 };
+
+  /** A PostgREST-shaped page: the seek filter, the optional snapshot bound, a server cap. */
+  const pageOf = (live: Row[], size: number) =>
+    async (after: KeysetCursor | null, watermark: string | null) => {
+      let list = live.filter(row => watermark === null || row.created_at <= watermark);
+      if (after) list = list.filter(row => row.date < after.date || (row.date === after.date && row.id > after.id));
+      list = [...list].sort((a, b) => (a.date === b.date ? a.id.localeCompare(b.id) : b.date.localeCompare(a.date)));
+      return { data: list.slice(0, size), error: null };
+    };
+
+  const readWithWriteDuringPaging = async (createdAtColumn?: string) => {
+    const live = [...population];
+    const startedWith = live.map(row => row.id);
+    let written = false;
+    const page = async (after: KeysetCursor | null, watermark: string | null) => {
+      const result = await pageOf(live, 2)(after, watermark);
+      if (!written) { written = true; live.push(backdated); }  // the write lands after page 1
+      return result;
+    };
+    const rows = await fetchKeysetRows<Row>(page, 'date', row => ({ date: row.date, id: row.id }), createdAtColumn);
+    return { rows, startedWith };
+  };
+
+  it('positive control: without a snapshot bound a row written behind the cursor is returned', async () => {
+    // This is the loss the cursor cannot prevent: the row is legitimately after the
+    // cursor, so the read returns a population that never existed at any one moment.
+    const { rows } = await readWithWriteDuringPaging();
+    expect(rows.map(row => row.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(1149);
+  });
+
+  it('with the snapshot bound the same read returns exactly the population it started on', async () => {
+    const { rows, startedWith } = await readWithWriteDuringPaging('created_at');
+    expect(rows.map(row => row.id)).toEqual(startedWith);
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(150);
+    expect(rows.some(row => row.id === 'r6')).toBeFalse();
+  });
+
+  it('takes the bound from the first page, not from the clock', () => {
+    expect(snapshotBound(population.slice(0, 2), 'created_at')).toBe('2026-12-10T06:05:00.000Z');
+    expect(snapshotBound([], 'created_at')).toBeNull();
+    expect(snapshotBound([{ id: 'x', date: '2026-12-10' }], 'created_at')).toBeNull();
   });
 });

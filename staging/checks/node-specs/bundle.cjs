@@ -23764,6 +23764,69 @@ function inject() {
 // src/app/features/reports/reports.service.ts
 var import_rxjs12 = __toESM(require_cjs());
 
+// src/app/core/utils/fetch-all.util.ts
+var ROW_PAGE_SIZE = 1e3;
+var MAX_ROWS = 5e5;
+async function fetchAllRows(page) {
+  const rows = [];
+  let from11 = 0;
+  while (rows.length < MAX_ROWS) {
+    const { data, error } = await page(from11, from11 + ROW_PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = data ?? [];
+    if (batch.length === 0) return rows;
+    rows.push(...batch);
+    from11 += batch.length;
+  }
+  throw new Error(`Query returned more than ${MAX_ROWS} rows; refusing to compute from a partial set.`);
+}
+
+// src/app/core/utils/keyset-paging.util.ts
+function keysetFilter(dateColumn, after) {
+  return `${dateColumn}.lt.${after.date},and(${dateColumn}.eq.${after.date},id.gt.${after.id})`;
+}
+function pageExhausted(rows) {
+  return rows.length === 0;
+}
+function nextCursor(rows, dateColumn, map13) {
+  if (!rows.length) return null;
+  const last = rows[rows.length - 1];
+  if (last[dateColumn] === void 0) return null;
+  return map13(last);
+}
+function snapshotBound(rows, createdAtColumn) {
+  let bound = null;
+  for (const row of rows) {
+    const value = row[createdAtColumn];
+    if (value == null) continue;
+    const text = String(value);
+    if (bound === null || text > bound) bound = text;
+  }
+  return bound;
+}
+var KEYSET_MAX_ROWS = 5e5;
+async function fetchKeysetRows(page, dateColumn, map13, createdAtColumn) {
+  const rows = [];
+  let cursor = null;
+  let watermark = null;
+  let firstPage = true;
+  while (rows.length < KEYSET_MAX_ROWS) {
+    const { data, error } = await page(cursor, watermark);
+    if (error) throw error;
+    const batch = data ?? [];
+    if (pageExhausted(batch)) return rows;
+    rows.push(...batch);
+    if (firstPage && createdAtColumn) {
+      watermark = snapshotBound(batch, createdAtColumn);
+      firstPage = false;
+    }
+    const next = nextCursor(batch, dateColumn, map13);
+    if (!next) return rows;
+    cursor = next;
+  }
+  throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
+}
+
 // src/app/core/services/production.service.ts
 var import_rxjs = __toESM(require_cjs());
 var import_operators = __toESM(require_operators());
@@ -32087,13 +32150,14 @@ var ProductionService = class {
     };
   }
   getAll(range) {
-    const page = (after) => {
+    const page = (after, watermark) => {
       let query = this.supabaseService.client.from(this.tableName).select("*");
       if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
+      if (watermark) query = query.lte("created_at", watermark);
       if (after) query = query.or(keysetFilter("date", after));
       return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
     };
-    return (0, import_rxjs.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }))).pipe(
+    return (0, import_rxjs.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
       (0, import_operators.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators.catchError)((err) => (0, import_rxjs.throwError)(() => err))
     );
@@ -32235,55 +32299,6 @@ ProductionService = __decorateClass([
 // src/app/core/services/production-session.service.ts
 var import_rxjs2 = __toESM(require_cjs());
 var import_operators2 = __toESM(require_operators());
-
-// src/app/core/utils/fetch-all.util.ts
-var ROW_PAGE_SIZE2 = 1e3;
-var MAX_ROWS = 5e5;
-async function fetchAllRows(page) {
-  const rows = [];
-  let from11 = 0;
-  while (rows.length < MAX_ROWS) {
-    const { data, error } = await page(from11, from11 + ROW_PAGE_SIZE2 - 1);
-    if (error) throw error;
-    const batch = data ?? [];
-    if (batch.length === 0) return rows;
-    rows.push(...batch);
-    from11 += batch.length;
-  }
-  throw new Error(`Query returned more than ${MAX_ROWS} rows; refusing to compute from a partial set.`);
-}
-
-// src/app/core/utils/keyset-paging.util.ts
-function keysetFilter2(dateColumn, after) {
-  return `${dateColumn}.lt.${after.date},and(${dateColumn}.eq.${after.date},id.gt.${after.id})`;
-}
-function pageExhausted(rows) {
-  return rows.length === 0;
-}
-function nextCursor(rows, dateColumn, map13) {
-  if (!rows.length) return null;
-  const last = rows[rows.length - 1];
-  if (last[dateColumn] === void 0) return null;
-  return map13(last);
-}
-var KEYSET_MAX_ROWS = 5e5;
-async function fetchKeysetRows2(page, dateColumn, map13) {
-  const rows = [];
-  let cursor = null;
-  while (rows.length < KEYSET_MAX_ROWS) {
-    const { data, error } = await page(cursor);
-    if (error) throw error;
-    const batch = data ?? [];
-    if (pageExhausted(batch)) return rows;
-    rows.push(...batch);
-    const next = nextCursor(batch, dateColumn, map13);
-    if (!next) return rows;
-    cursor = next;
-  }
-  throw new Error(`Query returned more than ${KEYSET_MAX_ROWS} rows; refusing to compute from a partial set.`);
-}
-
-// src/app/core/services/production-session.service.ts
 var ProductionSessionService = class {
   constructor() {
     this.supabaseService = inject(SupabaseService);
@@ -32338,13 +32353,14 @@ var ProductionSessionService = class {
     };
   }
   getAll(range) {
-    const page = (after) => {
+    const page = (after, watermark) => {
       let query = this.supabaseService.client.from(this.tableName).select("*");
       if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
-      if (after) query = query.or(keysetFilter2("date", after));
-      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE2 - 1);
+      if (watermark) query = query.lte("created_at", watermark);
+      if (after) query = query.or(keysetFilter("date", after));
+      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
     };
-    return (0, import_rxjs2.from)(fetchKeysetRows2(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }))).pipe(
+    return (0, import_rxjs2.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
       (0, import_operators2.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators2.catchError)((err) => (0, import_rxjs2.throwError)(() => err))
     );
@@ -32876,13 +32892,14 @@ var MaterialsService = class {
     };
   }
   getAll(range) {
-    const page = (after) => {
+    const page = (after, watermark) => {
       let query = this.supabaseService.client.from(this.tableName).select("*");
       if (range) query = query.gte("date", range.startDate).lte("date", range.endDate);
-      if (after) query = query.or(keysetFilter2("date", after));
-      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE2 - 1);
+      if (watermark) query = query.lte("created_at", watermark);
+      if (after) query = query.or(keysetFilter("date", after));
+      return query.order("date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
     };
-    return (0, import_rxjs8.from)(fetchKeysetRows2(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }))).pipe(
+    return (0, import_rxjs8.from)(fetchKeysetRows(page, "date", (row) => ({ date: String(row.date), id: String(row.id) }), "created_at")).pipe(
       (0, import_operators8.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators8.catchError)((err) => (0, import_rxjs8.throwError)(() => err))
     );
@@ -33258,13 +33275,14 @@ var QualityService = class {
     };
   }
   getAll(range) {
-    const page = (after) => {
+    const page = (after, watermark) => {
       let query = this.supabaseService.client.from(this.tableName).select("*");
       if (range) query = query.gte("test_date", range.startDate).lte("test_date", range.endDate);
-      if (after) query = query.or(keysetFilter2("test_date", after));
-      return query.order("test_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE2 - 1);
+      if (watermark) query = query.lte("created_at", watermark);
+      if (after) query = query.or(keysetFilter("test_date", after));
+      return query.order("test_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
     };
-    return (0, import_rxjs9.from)(fetchKeysetRows2(page, "test_date", (row) => ({ date: String(row.test_date), id: String(row.id) }))).pipe(
+    return (0, import_rxjs9.from)(fetchKeysetRows(page, "test_date", (row) => ({ date: String(row.test_date), id: String(row.id) }), "created_at")).pipe(
       (0, import_operators9.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators9.catchError)((err) => (0, import_rxjs9.throwError)(() => err))
     );
@@ -33439,13 +33457,14 @@ var OutputReleaseService = class {
     };
   }
   getAll(range) {
-    const page = (after) => {
+    const page = (after, watermark) => {
       let query = this.supabaseService.client.from(this.tableName).select("*");
       if (range) query = query.gte("release_date", range.startDate).lte("release_date", range.endDate);
-      if (after) query = query.or(keysetFilter2("release_date", after));
-      return query.order("release_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE2 - 1);
+      if (watermark) query = query.lte("created_at", watermark);
+      if (after) query = query.or(keysetFilter("release_date", after));
+      return query.order("release_date", { ascending: false }).order("id", { ascending: true }).range(0, ROW_PAGE_SIZE - 1);
     };
-    return (0, import_rxjs10.from)(fetchKeysetRows2(page, "release_date", (row) => ({ date: String(row.release_date), id: String(row.id) }))).pipe(
+    return (0, import_rxjs10.from)(fetchKeysetRows(page, "release_date", (row) => ({ date: String(row.release_date), id: String(row.id) }), "created_at")).pipe(
       (0, import_operators10.map)((rows) => rows.map((row) => this.mapToModel(row))),
       (0, import_operators10.catchError)((err) => (0, import_rxjs10.throwError)(() => err))
     );
@@ -34421,10 +34440,10 @@ describe("fetchAllRows", () => {
     });
     expect(rows.length).toBe(2500);
     expect(calls).toEqual([
-      [0, ROW_PAGE_SIZE2 - 1],
-      [ROW_PAGE_SIZE2, 2 * ROW_PAGE_SIZE2 - 1],
-      [2 * ROW_PAGE_SIZE2, 3 * ROW_PAGE_SIZE2 - 1],
-      [2500, 2500 + ROW_PAGE_SIZE2 - 1]
+      [0, ROW_PAGE_SIZE - 1],
+      [ROW_PAGE_SIZE, 2 * ROW_PAGE_SIZE - 1],
+      [2 * ROW_PAGE_SIZE, 3 * ROW_PAGE_SIZE - 1],
+      [2500, 2500 + ROW_PAGE_SIZE - 1]
     ]);
   });
   it("does not treat a short page as the end when the server caps the response", async () => {
@@ -34453,14 +34472,14 @@ describe("fetchAllRows", () => {
     let calls = 0;
     const rows = await fetchAllRows(async (from11, to) => {
       calls++;
-      const size = from11 === 0 ? ROW_PAGE_SIZE2 : 0;
+      const size = from11 === 0 ? ROW_PAGE_SIZE : 0;
       return { data: Array.from({ length: size }, (_, i) => ({ id: "r" + (from11 + i) })), error: null };
     });
-    expect(rows.length).toBe(ROW_PAGE_SIZE2);
+    expect(rows.length).toBe(ROW_PAGE_SIZE);
     expect(calls).toBe(2);
   });
   it("refuses to return a partial set beyond the ceiling", async () => {
-    await expectAsync(fetchAllRows(async (from11, to) => ({ data: Array.from({ length: ROW_PAGE_SIZE2 }, (_, i) => ({ id: "x" + from11 + i })), error: null }))).toBeRejectedWithError(new RegExp(`${MAX_ROWS} rows`));
+    await expectAsync(fetchAllRows(async (from11, to) => ({ data: Array.from({ length: ROW_PAGE_SIZE }, (_, i) => ({ id: "x" + from11 + i })), error: null }))).toBeRejectedWithError(new RegExp(`${MAX_ROWS} rows`));
   });
   it("surfaces an error instead of an empty list", async () => {
     await expectAsync(fetchAllRows(async () => ({ data: null, error: { message: "boom" } }))).toBeRejectedWith({ message: "boom" });
@@ -34654,10 +34673,10 @@ describe("Arabic thousands separator", () => {
 // src/app/core/utils/keyset-paging.util.spec.ts
 describe("keyset paging", () => {
   it("asks for the rows after the cursor, in the same order the query uses", () => {
-    expect(keysetFilter2("date", { date: "2026-12-10", id: "p42" })).toBe("date.lt.2026-12-10,and(date.eq.2026-12-10,id.gt.p42)");
+    expect(keysetFilter("date", { date: "2026-12-10", id: "p42" })).toBe("date.lt.2026-12-10,and(date.eq.2026-12-10,id.gt.p42)");
   });
   it("uses the table own date column", () => {
-    expect(keysetFilter2("release_date", { date: "2026-12-10", id: "r1" })).toContain("release_date.lt.2026-12-10");
+    expect(keysetFilter("release_date", { date: "2026-12-10", id: "r1" })).toContain("release_date.lt.2026-12-10");
   });
   it("takes the next cursor from the last row, not the first", () => {
     const rows = [{ date: "2026-12-10", id: "a" }, { date: "2026-12-09", id: "b" }];
@@ -34676,7 +34695,7 @@ describe("keyset reads", () => {
   const sorted = [...rows].sort((a, b) => a.date === b.date ? a.id.localeCompare(b.id) : b.date.localeCompare(a.date));
   it("reads every row by seeking, with no repeats and nothing skipped", async () => {
     const seen = [];
-    const all = await fetchKeysetRows2(async (after) => {
+    const all = await fetchKeysetRows(async (after) => {
       let from11 = 0;
       if (after) {
         from11 = sorted.findIndex((r) => r.date === after.date && r.id === after.id) + 1;
@@ -34689,7 +34708,7 @@ describe("keyset reads", () => {
   });
   it("stops only on an empty page", async () => {
     let calls = 0;
-    const all = await fetchKeysetRows2(
+    const all = await fetchKeysetRows(
       async () => {
         calls++;
         return { data: calls === 1 ? [{ id: "a", date: "2026-12-10" }] : [], error: null };
@@ -34701,6 +34720,53 @@ describe("keyset reads", () => {
     expect(calls).toBe(2);
   });
   it("surfaces an error instead of returning a partial set", async () => {
-    await expectAsync(fetchKeysetRows2(async () => ({ data: null, error: { message: "row cap" } }), "date", (row) => ({ date: "", id: "" }))).toBeRejectedWith({ message: "row cap" });
+    await expectAsync(fetchKeysetRows(async () => ({ data: null, error: { message: "row cap" } }), "date", (row) => ({ date: "", id: "" }))).toBeRejectedWith({ message: "row cap" });
+  });
+});
+describe("keyset reads while rows are being written", () => {
+  const population = [
+    { id: "r1", date: "2026-12-10", created_at: "2026-12-10T06:00:00.000Z", quantity: 10 },
+    { id: "r2", date: "2026-12-10", created_at: "2026-12-10T06:05:00.000Z", quantity: 20 },
+    { id: "r3", date: "2026-12-09", created_at: "2026-12-09T06:00:00.000Z", quantity: 30 },
+    { id: "r4", date: "2026-12-09", created_at: "2026-12-09T06:05:00.000Z", quantity: 40 },
+    { id: "r5", date: "2026-12-08", created_at: "2026-12-08T06:00:00.000Z", quantity: 50 }
+  ];
+  const backdated = { id: "r6", date: "2026-12-07", created_at: "2026-12-11T09:00:00.000Z", quantity: 999 };
+  const pageOf = (live, size) => async (after, watermark) => {
+    let list = live.filter((row) => watermark === null || row.created_at <= watermark);
+    if (after) list = list.filter((row) => row.date < after.date || row.date === after.date && row.id > after.id);
+    list = [...list].sort((a, b) => a.date === b.date ? a.id.localeCompare(b.id) : b.date.localeCompare(a.date));
+    return { data: list.slice(0, size), error: null };
+  };
+  const readWithWriteDuringPaging = async (createdAtColumn) => {
+    const live = [...population];
+    const startedWith = live.map((row) => row.id);
+    let written = false;
+    const page = async (after, watermark) => {
+      const result = await pageOf(live, 2)(after, watermark);
+      if (!written) {
+        written = true;
+        live.push(backdated);
+      }
+      return result;
+    };
+    const rows = await fetchKeysetRows(page, "date", (row) => ({ date: row.date, id: row.id }), createdAtColumn);
+    return { rows, startedWith };
+  };
+  it("positive control: without a snapshot bound a row written behind the cursor is returned", async () => {
+    const { rows } = await readWithWriteDuringPaging();
+    expect(rows.map((row) => row.id)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6"]);
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(1149);
+  });
+  it("with the snapshot bound the same read returns exactly the population it started on", async () => {
+    const { rows, startedWith } = await readWithWriteDuringPaging("created_at");
+    expect(rows.map((row) => row.id)).toEqual(startedWith);
+    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(150);
+    expect(rows.some((row) => row.id === "r6")).toBeFalse();
+  });
+  it("takes the bound from the first page, not from the clock", () => {
+    expect(snapshotBound(population.slice(0, 2), "created_at")).toBe("2026-12-10T06:05:00.000Z");
+    expect(snapshotBound([], "created_at")).toBeNull();
+    expect(snapshotBound([{ id: "x", date: "2026-12-10" }], "created_at")).toBeNull();
   });
 });

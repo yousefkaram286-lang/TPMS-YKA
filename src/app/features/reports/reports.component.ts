@@ -254,17 +254,17 @@ export class ReportsComponent implements OnInit {
     }
   }
 
-  /** How each report kind maps onto the existing PDF report set. */
   /**
    * Which PDF layout prints which report.
    *
-   * The five nulls are reports the PDF layer has no layout for yet. They used to
-   * map to 'complete', so choosing Downtime, Lines, Output, Costs or Efficiency and
-   * pressing Export produced a Complete Report - a different document from the one on
-   * screen, with no warning. A null makes that impossible: the screen says the layout
-   * is missing instead of printing something else (IV-03).
+   * Every kind has its own layout now, including the five that used to print a
+   * Complete Report instead (Downtime, Lines, Output, Costs, Efficiency): report.service
+   * prints them through buildPdfComputed, which prints the object the screen computed
+   * rather than re-aggregating (IV-03). The type stays nullable so that a kind added
+   * later without a layout is refused with the missing-layout notice instead of
+   * silently printing a different document.
    */
-  private static readonly PDF_TYPE: Record<ReportKind, ReportType> = {
+  private static readonly PDF_TYPE: Record<ReportKind, ReportType | null> = {
     production: 'production',
     materials: 'materials',
     quality: 'quality',
@@ -363,7 +363,8 @@ export class ReportsComponent implements OnInit {
         instance.data = data;
         instance.reportService = this.reportService;
         instance.dialogRef = dialogRef;
-        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()];
+        // exportLayoutMissing() already returned when the layout is absent.
+        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()]!;
         instance.datePreset = 'custom';
         instance.customStart = this.from();
         instance.customEnd = this.to();

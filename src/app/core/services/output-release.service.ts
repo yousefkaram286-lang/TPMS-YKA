@@ -66,16 +66,19 @@ export class OutputReleaseService {
     // never become a wrong total and an insert during the read cannot shift the
     // window (see keyset-paging.util.ts). The order is the date column descending,
     // then id ascending: unique, which is what makes the cursor exact.
-    const page = (after: KeysetCursor | null) => {
+    const page = (after: KeysetCursor | null, watermark: string | null) => {
       let query = this.supabaseService.client.from(this.tableName).select('*');
       if (range) query = query.gte('release_date', range.startDate).lte('release_date', range.endDate);
+      // Rows written after the read started are out of this snapshot, even when they
+      // sort behind the cursor (see snapshotBound in keyset-paging.util.ts).
+      if (watermark) query = query.lte('created_at', watermark);
       if (after) query = query.or(keysetFilter('release_date', after));
       return query
         .order('release_date', { ascending: false })
         .order('id', { ascending: true })
         .range(0, ROW_PAGE_SIZE - 1);
     };
-    return from(fetchKeysetRows<any>(page, 'release_date', (row: any) => ({ date: String(row.release_date), id: String(row.id) }))).pipe(
+    return from(fetchKeysetRows<any>(page, 'release_date', (row: any) => ({ date: String(row.release_date), id: String(row.id) }), 'created_at')).pipe(
       map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );

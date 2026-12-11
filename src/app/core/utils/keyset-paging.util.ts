@@ -27,8 +27,9 @@ export interface KeysetPage {
   /** Null on the first page, then the last row of the page before. */
   after?: KeysetCursor | null;
   /**
-   * Optional upper bound on createdAt: rows created after the read started are left
-   * out, so a multi-page read is a snapshot of one moment rather than a moving target.
+   * Upper bound on createdAt, fixed from the first page: rows created after the read
+   * started are left out, so a multi-page read is a snapshot of one moment rather than
+   * a moving target. See fetchKeysetRows.
    */
   watermark?: string | null;
 }
@@ -57,6 +58,30 @@ export function nextCursor<T extends Record<string, unknown>>(
   return map(last);
 }
 
+/**
+ * The insertion time that fixes the population of a multi-page read.
+ *
+ * The cursor alone decides which rows a page asks for, so a row written DURING the
+ * read still enters a later page if it sorts behind the cursor - a backdated entry, or
+ * any row whose operational date is older than the page being read. Keyset paging
+ * cannot exclude that row, because the row is legitimately after the cursor: the read
+ * would silently return a population that never existed at one moment, with totals to
+ * match. The bound is taken from the first page (the newest created_at it returned),
+ * so it comes from the data rather than from the client clock, and every later page
+ * asks for created_at <= bound. Rows written after the read started are then excluded
+ * by construction, which is what makes the pages one snapshot.
+ */
+export function snapshotBound(rows: Record<string, unknown>[], createdAtColumn: string): string | null {
+  let bound: string | null = null;
+  for (const row of rows) {
+    const value = row[createdAtColumn];
+    if (value == null) continue;
+    const text = String(value);
+    if (bound === null || text > bound) bound = text;
+  }
+  return bound;
+}
+
 /** The safety ceiling: past this the read throws instead of returning a partial set. */
 export const KEYSET_MAX_ROWS = 500_000;
 
@@ -68,18 +93,27 @@ export const KEYSET_MAX_ROWS = 500_000;
  * and throws rather than returning a partial set if the ceiling is passed.
  */
 export async function fetchKeysetRows<T extends Record<string, unknown>>(
-  page: (after: KeysetCursor | null) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  page: (after: KeysetCursor | null, watermark: string | null) => PromiseLike<{ data: T[] | null; error: unknown }>,
   dateColumn: string,
-  map: (row: T) => { date: string; id: string }
+  map: (row: T) => { date: string; id: string },
+  createdAtColumn?: string
 ): Promise<T[]> {
   const rows: T[] = [];
   let cursor: KeysetCursor | null = null;
+  let watermark: string | null = null;
+  let firstPage = true;
   while (rows.length < KEYSET_MAX_ROWS) {
-    const { data, error } = await page(cursor);
+    const { data, error } = await page(cursor, watermark);
     if (error) throw error;
     const batch = data ?? [];
     if (pageExhausted(batch)) return rows;
     rows.push(...batch);
+    if (firstPage && createdAtColumn) {
+      // Fix the population here: from now on every page asks for rows that already
+      // existed when the first page was read.
+      watermark = snapshotBound(batch, createdAtColumn);
+      firstPage = false;
+    }
     const next = nextCursor(batch, dateColumn, map);
     if (!next) return rows;
     cursor = next;

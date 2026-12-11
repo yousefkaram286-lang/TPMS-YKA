@@ -20,7 +20,7 @@ import { LineService } from '../../core/services/line.service';
 import { ProductService } from '../../core/services/product.service';
 import { TranslationService } from '../../core/services/translation.service';
 import { PermissionService } from '../../core/permissions/permission.service';
-import { emptyResult } from './reports.model';
+import { REPORT_KINDS, emptyResult } from './reports.model';
 
 class FakeReportsService {
   build = () => of(emptyResult('production'));
@@ -119,15 +119,23 @@ describe('ReportsComponent export wiring', () => {
     expect(dialogRef.componentInstance.customEnd).toBe('2026-12-10');
   });
 
-  it('maps a kind with no dedicated PDF onto the complete report', () => {
-    const dialogRef: any = { componentInstance: {} };
-    dialog.open.and.returnValue(dialogRef);
-    const fixture = render();
+  it('prints every report kind as its own document, never as a stand-in', () => {
+    // The five kinds that once printed a Complete Report (downtime, lines, output,
+    // costs, efficiency) now have layouts of their own, so no kind may hand the dialog
+    // a different report from the one on screen (IV-03).
+    for (const kind of REPORT_KINDS) {
+      const dialogRef: any = { componentInstance: {} };
+      dialog.open.calls.reset();
+      dialog.open.and.returnValue(dialogRef);
+      const fixture = render();
 
-    fixture.componentInstance.setKind('downtime');
-    fixture.componentInstance.openExport();
+      fixture.componentInstance.setKind(kind);
+      fixture.componentInstance.openExport();
 
-    expect(dialogRef.componentInstance.reportType).toBe('complete');
+      expect(dialogRef.componentInstance.reportType)
+        .withContext(`report kind ${kind}`)
+        .toBe(kind);
+    }
   });
 
   it('offers no export to a role without the export right', () => {

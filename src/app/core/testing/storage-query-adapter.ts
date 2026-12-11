@@ -53,7 +53,10 @@ export function parseFilterTerm(term: string): RowPredicate {
   const expected = rawValue.replace(/^"(.*)"$/s, '$1');
   return (row) => {
     const actual = toDb(row)[column];
-    if (actual == null) return false;
+    // Fixtures only carry the columns their service maps. A bound on a column the
+    // fixture does not carry (the snapshot's created_at, on a seed written before it)
+    // must not empty the fixture, so the row is kept.
+    if (actual == null) return true;
     // Fixtures are date/id strings and numbers; string comparison is exact for
     // ISO dates and stable for numeric ids.
     const a = String(actual);
