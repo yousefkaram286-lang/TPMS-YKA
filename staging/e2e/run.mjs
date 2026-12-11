@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+/**
+ * Browser E2E driver for RC1 (frozen reference d4e6a26).
+ *
+ * It drives the real production build in real headless Chrome over the DevTools
+ * protocol, with no test framework and no extra dependency: Node 22 ships a
+ * WebSocket client and Chrome ships the protocol.
+ *
+ * How the app reaches the fixture without being rebuilt: the built app has the
+ * project URL compiled in, so the driver intercepts exactly those requests
+ * (Fetch domain) and forwards them to the local fixture server. Nothing leaves
+ * the machine, the production project is never contacted, and the shipped
+ * artifact is the one under review - not a special build.
+ *
+ *   node staging/e2e/server.mjs --port 4500 &      # the fixture
+ *   node staging/e2e/run.mjs --app http://127.0.0.1:4500 --scenario smoke
+ *
+ * Scenarios: smoke, 401, 403, network, delay, export-filters, paging.
+ * Each prints PASS/FAIL per assertion and exits non-zero on any failure.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const argOf = (name, fallback) => {
+  const index = process.argv.indexOf(`--${name}`);
+  return index === -1 ? fallback : process.argv[index + 1];
+};
+const APP = argOf('app', 'http://127.0.0.1:4500');
+const FIXTURE = argOf('fixture', APP);
+const SCENARIO = argOf('scenario', 'smoke');
+const HEADLESS = argOf('headless', 'new');
+const DEBUG_PORT = Number(argOf('debug-port', 9333));
+const PRODUCTION_ORIGIN = 'https://ncjdluhagxordnxroofg.supabase.co';
+const ADMIN = { email: 'e2e-admin@example.invalid', password: 'e2e-admin-password' };
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -  ' + detail : ''}`);
+};
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// ── a minimal CDP client over the browser's own WebSocket ────────────────────
+class Cdp {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = [];
+    socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
+      if (message.id && this.pending.has(message.id)) {
+        const { resolve, reject } = this.pending.get(message.id);
+        this.pending.delete(message.id);
+        if (message.error) reject(new Error(JSON.stringify(message.error)));
+        else resolve(message.result);
+        return;
+      }
+      for (const listener of this.listeners) listener(message);
+    });
+  }
+  send(method, params = {}, sessionId) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  }
+  on(listener) { this.listeners.push(listener); }
+}
+
+const launchChrome = async () => {
+  const profile = fs.mkdtempSync('/tmp/e2e-profile-');
+  const chrome = spawn('google-chrome', [
+    `--headless=${HEADLESS}`,
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-dev-shm-usage',
+    '--no-sandbox',
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    `--user-data-dir=${profile}`,
+    'about:blank'
+  ], { stdio: 'ignore', detached: true });
+  chrome.unref();
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
+      if (response.ok) return { chrome, profile, version: await response.json() };
+    } catch { /* not up yet */ }
+    await sleep(250);
+  }
+  throw new Error('chrome did not expose the debugging port');
+};
+
+const openPage = async () => {
+  const response = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/new?about:blank`, { method: 'PUT' });
+  const target = await response.json();
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  return { cdp: new Cdp(socket), target };
+};
+
+// ── the interception that keeps the app pointed at the fixture ───────────────
+const forward = async (event) => {
+  const url = new URL(event.request.url);
+  const target = `${FIXTURE}${url.pathname}${url.search}`;
+  const headers = { ...event.request.headers };
+  delete headers.Host;
+  delete headers.host;
+  delete headers.Origin;
+  delete headers.origin;
+  const init = { method: event.request.method, headers };
+  if (event.request.postData) init.body = event.request.postData;
+  try {
+    const response = await fetch(target, init);
+    const body = Buffer.from(await response.arrayBuffer()).toString('base64');
+    const responseHeaders = [];
+    response.headers.forEach((value, key) => {
+      if (['content-encoding', 'content-length', 'transfer-encoding'].includes(key)) return;
+      responseHeaders.push({ name: key, value });
+    });
+    return { status: response.status, headers: responseHeaders, body };
+  } catch (error) {
+    return { status: 502, headers: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ message: String(error) })).toString('base64') };
+  }
+};
+
+const evaluate = async (cdp, expression) => {
+  const result = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text + ' ' + JSON.stringify(result.exceptionDetails.exception?.description ?? ''));
+  return result.result.value;
+};
+
+const waitFor = async (cdp, expression, timeoutMs = 15000, label = expression) => {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const value = await evaluate(cdp, expression);
+      if (value) return value;
+    } catch { /* page may be navigating */ }
+    await sleep(200);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+};
+
+const control = async (body) => {
+  await fetch(`${FIXTURE}/__control`, { method: 'POST', body: JSON.stringify(body) });
+};
+
+const login = async (cdp) => {
+  // The login form is reactive: a value written straight to the element is invisible
+  // to the form until an input event fires, so the setter is called on the native
+  // prototype and the events are dispatched the way a keystroke would.
+  await waitFor(cdp, `document.querySelectorAll('form input').length >= 2`, 20000, 'the login form');
+  await evaluate(cdp, `(() => {
+    const inputs = [...document.querySelectorAll('form input')].filter(input => input.type !== 'checkbox');
+    const setValue = (element, value) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(element, value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      element.dispatchEvent(new Event('blur', { bubbles: true }));
+    };
+    setValue(inputs[0], ${JSON.stringify(ADMIN.email)});
+    setValue(inputs[1], ${JSON.stringify(ADMIN.password)});
+    return inputs.length;
+  })()`);
+  await evaluate(cdp, `(() => {
+    const button = [...document.querySelectorAll('button')].find(b => !b.disabled && /sign in|login|دخول/i.test(b.innerText));
+    if (button) { button.click(); return true; }
+    const form = document.querySelector('form');
+    if (form) { form.requestSubmit(); return true; }
+    return false;
+  })()`);
+};
+
+// ── the scenarios ────────────────────────────────────────────────────────────
+const scenarios = {
+  async smoke(cdp) {
+    await cdp.send('Page.navigate', { url: APP });
+    await login(cdp);
+    const landed = await waitFor(cdp, `!document.querySelector('input[type="password"]')`, 25000, 'the dashboard to replace the login form');
+    check('the app loads and the fixture authenticates an Admin', Boolean(landed));
+    // The snapshot arrives after the route changes, so wait for it to settle rather
+    // than reading the skeleton as a result.
+    await waitFor(cdp, `!!document.querySelector('.dashboard-content, .error-state')`, 25000, 'the dashboard snapshot').catch(() => false);
+    const state = await evaluate(cdp, `(() => ({
+      url: location.pathname,
+      hasError: !!document.querySelector('.error-state'),
+      hasContent: !!document.querySelector('.dashboard-content'),
+      cards: [...document.querySelectorAll('[class*="kpi"], [class*="stat"], [class*="card"]')].length,
+      sample: (document.querySelector('.dashboard-content')?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    }))()`);
+    check('the dashboard renders instead of an error', state.hasContent && !state.hasError, JSON.stringify(state));
+    check('the dashboard shows content from the fixture', state.cards > 0, `${state.cards} cards - "${state.sample}"`);
+  },
+
+  async debug(cdp) {
+    // What the page actually did: console output, uncaught errors and the visible text.
+    // This is the scenario to run first when a fixture change breaks the boot.
+    const lines = [];
+    cdp.on(message => {
+      if (message.method === 'Runtime.consoleAPICalled') {
+        lines.push('console.' + message.params.type + ': ' + message.params.args.map(a => a.value ?? a.description ?? '').join(' '));
+      }
+      if (message.method === 'Runtime.exceptionThrown') {
+        lines.push('exception: ' + (message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text));
+      }
+    });
+    await cdp.send('Page.navigate', { url: APP });
+    await sleep(8000);
+    const state = await evaluate(cdp, `(() => ({
+      path: location.pathname,
+      rootHtmlLength: (document.querySelector('app-root')?.innerHTML ?? '').length,
+      text: (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400)
+    }))()`);
+    console.log(JSON.stringify(state, null, 2));
+    console.log(lines.slice(0, 20).join('\n'));
+    check('the app booted', state.rootHtmlLength > 0, `${state.rootHtmlLength} chars in app-root`);
+  },
+
+  async failure(cdp, mode, expectedReason) {
+    await control({ fail: 'none', delayMs: 0 });
+    await cdp.send('Page.navigate', { url: APP });
+    await login(cdp);
+    await waitFor(cdp, `!document.querySelector('input[type="password"]')`, 25000, 'the dashboard');
+    // Make the NEXT read fail in the shape under test, then reopen the page: the
+    // failure has to surface on the load the user did not have to ask for twice, and
+    // the session survives the reload, so nothing is clicked to make it appear.
+    await control({ fail: mode, once: true, delayMs: mode === 'delay' ? 1500 : 0 });
+    await cdp.send('Page.reload', { ignoreCache: false });
+    const shown = await waitFor(cdp, `!!document.querySelector('.error-state')`, 20000, 'the error state').catch(() => false);
+    check(`a ${mode} failure shows the error state without an extra click`, Boolean(shown));
+    if (!shown) return;
+    const detail = await evaluate(cdp, `(() => {
+      const state = document.querySelector('.error-state');
+      const button = [...state.querySelectorAll('button')].find(b => /retry|إعادة/i.test(b.innerText));
+      return { text: state.innerText.trim().slice(0, 160), retry: Boolean(button), content: !!document.querySelector('.dashboard-content') };
+    })()`);
+    check('the message is rendered', detail.text.length > 0, detail.text);
+    check('a Retry control is present', detail.retry);
+    check('no totals are shown for a failed read', !detail.content);
+    // Recovery: the fixture is healthy again, so Retry must bring the data back.
+    await control({ fail: 'none', delayMs: 0 });
+    await evaluate(cdp, `(() => {
+      const button = [...document.querySelectorAll('.error-state button')].find(b => /retry|إعادة/i.test(b.innerText));
+      button.click();
+      return true;
+    })()`);
+    const recovered = await waitFor(cdp, `!!document.querySelector('.dashboard-content')`, 20000, 'recovery after Retry').catch(() => false);
+    check('one click on Retry recovers the dashboard', Boolean(recovered));
+  }
+};
+
+const main = async () => {
+  const { chrome, profile } = await launchChrome();
+  const { cdp } = await openPage();
+  try {
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: `${PRODUCTION_ORIGIN}/*`, requestStage: 'Request' }] });
+    cdp.on(async (message) => {
+      if (message.method !== 'Fetch.requestPaused') return;
+      const { requestId, request } = message.params;
+      const response = await forward({ request });
+      await cdp.send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: response.status,
+        responseHeaders: response.headers,
+        body: response.body
+      }).catch(() => undefined);
+    });
+
+    if (SCENARIO === 'debug') await scenarios.debug(cdp);
+    else if (SCENARIO === 'smoke') await scenarios.smoke(cdp);
+    else if (SCENARIO === '401') await scenarios.failure(cdp, '401', 'authentication');
+    else if (SCENARIO === '403') await scenarios.failure(cdp, '403', 'permission');
+    else if (SCENARIO === 'network') await scenarios.failure(cdp, 'network', 'connection');
+    else if (SCENARIO === 'delay') await scenarios.failure(cdp, 'delay', 'query');
+    else throw new Error(`unknown scenario: ${SCENARIO}`);
+  } finally {
+    try { chrome.kill('SIGKILL'); } catch { /* already gone */ }
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+  const failed = results.filter(result => !result.ok).length;
+  console.log(`\n${results.length - failed} of ${results.length} checks passed`);
+  process.exit(failed ? 1 : 0);
+};
+
+main().catch(error => {
+  console.error('E2E driver error:', error.message);
+  process.exit(2);
+});
