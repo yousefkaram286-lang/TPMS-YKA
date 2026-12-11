@@ -173,3 +173,26 @@ figure is ever computed from a page.
 Making these reads range-scoped needs a date filter on each screen, and the default
 window decides which records the list shows. That is the user's call, not a
 performance decision, so these reads are unchanged pending it.
+
+## What keyset paging would cost (measured, for the IV-12 decision)
+
+`staging/perf/keyset-bench.mjs`. 500,000 production rows over 24 months, a 30-day
+window holding 29,315 rows, page size 1000, median of three runs, in-process.
+
+| read | without the prepared index | with `20261211_dashboard_indexes.sql` |
+| --- | --- | --- |
+| offset paging (what the app does today) | 1,075 ms | 363 ms |
+| keyset paging (seek by last `date, id`) | 1,229 ms | 127 ms |
+
+So keyset is not free: with no index it is slightly slower than offset paging, because
+every seek scans the window again. With the prepared `(date, id)` index it is 2.9x
+faster than the indexed offset read, and 8.5x faster than today's unindexed offset
+read.
+
+What keyset would buy is not only speed: it removes the shifting-window problem, where
+a row inserted ahead of the current offset makes a multi-page read skip a row. The
+cost is that every period read changes shape, and a page can no longer be requested by
+"page 3" alone - it needs the last row it saw.
+
+Neither index nor keyset is applied. The index is only worth applying together with a
+decision on the paging shape, and both wait on the user.
