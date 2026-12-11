@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { ReportDialogComponent } from './dashboard.component';
+import { buildReport } from '../reports/reports.service';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { ProductionService } from '../../core/services/production.service';
 import { ProductionSessionService } from '../../core/services/production-session.service';
@@ -30,7 +31,10 @@ describe('ReportDialogComponent export path', () => {
       { id: 'p2', date: '2026-12-09', lineId: 'lin-2', productId: 'prd-1', produced: 200, shiftId: 's1' },
       { id: 'p3', date: '2026-12-09', lineId: 'lin-2', productId: 'prd-2', produced: 300, shiftId: 's1' }
     ],
-    sessions: [],
+    sessions: [
+      { id: 's1', date: '2026-12-09', lineId: 'lin-1', shiftId: 's1', mixCount: 5, producedQuantity: 100 },
+      { id: 's2', date: '2026-12-09', lineId: 'lin-2', shiftId: 's1', mixCount: 7, producedQuantity: 200 }
+    ],
     materials: [
       { id: 'm1', date: '2026-12-09', lineId: 'lin-1', productId: 'prd-1', mixCount: 5, materials: [], totalCost: 0 },
       { id: 'm2', date: '2026-12-09', lineId: 'lin-2', productId: 'prd-2', mixCount: 7, materials: [], totalCost: 0 }
@@ -109,6 +113,65 @@ describe('ReportDialogComponent export path', () => {
     expect(params.productions.every((p: any) => p.lineId === 'lin-2')).toBeTrue();
     const cells = params.report.rows.flatMap((row: any) => Object.values(row.cells));
     expect(cells.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the sessions when a product is selected, because a session has no product', async () => {
+    // Regression: the product filter was applied to sessions, so choosing a product
+    // emptied them and the Downtime and Efficiency reports printed zeros while the
+    // preview printed figures.
+    const { instance, generate } = openDialog({ lineId: 'lin-2', productId: 'prd-2' });
+    instance.reportType = 'downtime';
+    await instance.download();
+
+    const params = generate.calls.mostRecent().args[0];
+    expect(params.sessions.map((s: any) => s.id)).toEqual(['s2']);
+    expect(params.report).toBeTruthy();
+  });
+
+  it('every one of the eight kinds prints the same figures as the preview, with a product selected', async () => {
+    // The point of IV-03: the PDF and the screen cannot disagree. For each kind the
+    // exported report is compared with the report the screen computes from the same
+    // filtered data, so a kind that drops rows on the way to the PDF shows up here.
+    // The five kinds with their own computed layout print the object the screen computed,
+    // so their rows must match it exactly. The other three (production, materials,
+    // quality) print from the raw filtered arrays, and the check below pins that those
+    // arrays are the preview's arrays - including the sessions.
+    const computed = ['downtime', 'lines', 'output', 'costs', 'efficiency'];
+    for (const kind of computed) {
+      TestBed.resetTestingModule();
+      const { instance, generate } = openDialog({ lineId: 'lin-2', productId: 'prd-2' });
+      instance.reportType = kind as any;
+      await instance.download();
+
+      const params = generate.calls.mostRecent().args[0];
+      const preview = buildReport(kind as any, { from: '2026-12-09', to: '2026-12-09', lineId: 'lin-2', productId: 'prd-2' }, {
+        productions: params.productions,
+        sessions: params.sessions,
+        materials: params.materials,
+        tests: params.qualityTests,
+        releases: params.releases,
+        lines: params.lines,
+        products: params.products,
+        costs: params.unitCostsMaster ?? []
+      });
+      expect(params.report?.rows.length)
+        .withContext(`${kind}: rows`)
+        .toBe(preview.rows.length);
+      expect(JSON.stringify(params.report?.rows))
+        .withContext(`${kind}: figures`)
+        .toBe(JSON.stringify(preview.rows));
+    }
+
+    for (const kind of ['production', 'materials', 'quality']) {
+      TestBed.resetTestingModule();
+      const { instance, generate } = openDialog({ lineId: 'lin-2', productId: 'prd-2' });
+      instance.reportType = kind as any;
+      await instance.download();
+      const params = generate.calls.mostRecent().args[0];
+      expect(params.report).withContext(`${kind}: no computed report`).toBeUndefined();
+      expect(params.sessions.map((row: any) => row.id)).withContext(`${kind}: sessions`).toEqual(['s2']);
+      expect(params.productions.map((row: any) => row.id)).withContext(`${kind}: productions`).toEqual(['p3']);
+    }
   });
 
   it('with no selection prints every line, so the filter is not applied by accident', async () => {

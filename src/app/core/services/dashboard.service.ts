@@ -299,7 +299,11 @@ export class DashboardService {
     return {
       ...data,
       productions:  data.productions.filter(p => this.inRange(p.date, range) && keepsLine(p) && keepsProduct(p)),
-      sessions:     data.sessions.filter(s => this.inRange(s.date, range) && keepsLine(s) && keepsProduct(s as any)),
+      // A session has no product: filtering it by product would drop every session the
+      // moment a product is selected, and buildReport filters sessions by line and range
+      // only. The two must agree or the PDF prints zeros where the screen prints figures
+      // (the disagreement IV-03 exists to remove).
+      sessions:     data.sessions.filter(s => this.inRange(s.date, range) && keepsLine(s)),
       materials:    data.materials.filter(m => this.inRange(m.date, range) && keepsLine(m) && keepsProduct(m)),
       qualityTests: data.qualityTests.filter(q => this.inRange(q.date, range) && keepsLine(q) && keepsProduct(q)),
       releases:     data.releases.filter(r => this.inRange(r.releaseDate, range) && keepsLine(r) && keepsProduct(r))
