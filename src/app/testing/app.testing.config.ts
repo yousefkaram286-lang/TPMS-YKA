@@ -1,5 +1,6 @@
 import { ApplicationConfig, LOCALE_ID } from '@angular/core';
-import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { DateAdapter, MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { DayFirstDateAdapter } from '../core/adapters/day-first-date-adapter';
 import { DATE_FORMATS } from '../app.config';
 import { provideRouter } from '@angular/router';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
@@ -26,6 +27,7 @@ export function testingAppConfig(): ApplicationConfig {
     providers: [
       provideRouter(routes), provideAnimationsAsync(),
       provideNativeDateAdapter(),
+      { provide: DateAdapter, useClass: DayFirstDateAdapter },
       { provide: LOCALE_ID, useValue: 'en-GB' },
       { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
       { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },

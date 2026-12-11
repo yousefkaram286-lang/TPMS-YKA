@@ -1,5 +1,6 @@
 import { ApplicationConfig, APP_INITIALIZER } from '@angular/core';
-import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { DateAdapter, MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { DayFirstDateAdapter } from './core/adapters/day-first-date-adapter';
 import { LOCALE_ID } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
@@ -48,6 +49,9 @@ export const DATE_FORMATS = {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideNativeDateAdapter(),
+    // Typed dates are read day-first by one tested function, not by the platform's
+    // locale parser (IV-04).
+    { provide: DateAdapter, useClass: DayFirstDateAdapter },
     /**
      * The display pipes read the same way the pickers do: day first.
      *

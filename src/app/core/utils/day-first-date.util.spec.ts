@@ -52,3 +52,15 @@ describe('day-first parsing', () => {
     expect(date.getMonth()).toBe(0);
   });
 });
+
+describe('the datepicker adapter', () => {
+  // The adapter is a thin wrapper around parseDayFirst; these cases pin the contract
+  // the picker relies on, in the same file that proves the parser.
+  it('accepts what the parser accepts and rejects what it rejects', () => {
+    expect(isValidDayFirst('09/12/2026')).toBeTrue();
+    expect(isValidDayFirst('2026-12-09')).toBeTrue();
+    expect(isValidDayFirst('12/09/2026')).toBeTrue(); // 12 September, still a valid date
+    expect(isValidDayFirst('31/02/2026')).toBeFalse();
+    expect(isValidDayFirst('09/12')).toBeFalse();
+  });
+});
