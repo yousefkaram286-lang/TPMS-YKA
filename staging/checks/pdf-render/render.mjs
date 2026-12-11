@@ -37,7 +37,14 @@ const releases = [{ id: 'r1', releaseDate: '2026-12-09', lineId: 'l1', productId
 const lines = [{ id: 'l1', name: 'Line 1' }, { id: 'l2', name: 'Line 2' }];
 const products = [{ id: 'pr1', name: 'Solid Block' }, { id: 'pr2', name: 'Hollow Block' }];
 const qualityTests = [{ id: 'q1', date: '2026-12-09', testDate: '2026-12-09', productId: 'pr1', productName: 'Solid Block', lineId: 'l1', lineName: 'Line 1',
-  samples: [{ sampleNumber: 1, compression: 20, compressionResult: 'PASS' }, { sampleNumber: 2, compression: 21, compressionResult: 'PASS' }, { sampleNumber: 3, compression: 12, compressionResult: 'FAIL' }] }];
+  // A realistic three-sample event: every field the model requires is present, so the
+// rendered page shows the weights and loads a real row carries. A fixture with only
+// `compression` printed dashes in six columns and hid what the review is looking at.
+  samples: [
+    { sampleNumber: 1, actualHeight: 10.1, standardHeight: 10, heightDifference: 0.1, actualWeight: 12.2, standardWeight: 12, weightDifference: 0.2, load: 700, compression: 20, compressionResult: 'PASS' },
+    { sampleNumber: 2, actualHeight: 10.0, standardHeight: 10, heightDifference: 0, actualWeight: 12.0, standardWeight: 12, weightDifference: 0, load: 735, compression: 21, compressionResult: 'PASS' },
+    { sampleNumber: 3, actualHeight: 10.3, standardHeight: 10, heightDifference: 0.3, actualWeight: 11.4, standardWeight: 12, weightDifference: -0.6, load: 420, compression: 12, compressionResult: 'FAIL' }
+  ] }];
 const source = { productions, sessions, materials, tests: qualityTests, releases, lines, products, costs: [] };
 const range = { startDate: '2026-12-01', endDate: '2026-12-10', preset: 'custom', label: 'custom' };
 
