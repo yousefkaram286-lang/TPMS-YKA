@@ -285,14 +285,24 @@ export class DashboardService {
     return source.pipe(catchError(cause => throwError(() => new DashboardLoadError(resource, cause))));
   }
 
-  filterData(data: DashboardData, range: DateRange): DashboardData {
+  /**
+   * The rows on screen: the date range, plus the Line and Product the user picked.
+   * The selection is optional so a caller that only narrows by date keeps working.
+   * A PDF export passes the same selection, so the document cannot show rows the
+   * screen filtered out (IV-03).
+   */
+  filterData(data: DashboardData, range: DateRange, selection?: { lineId?: string; productId?: string }): DashboardData {
+    const lineId = selection?.lineId ?? '';
+    const productId = selection?.productId ?? '';
+    const keepsLine = (row: { lineId?: string }) => !lineId || row.lineId === lineId;
+    const keepsProduct = (row: { productId?: string }) => !productId || row.productId === productId;
     return {
       ...data,
-      productions:  data.productions.filter(p => this.inRange(p.date, range)),
-      sessions:     data.sessions.filter(s => this.inRange(s.date, range)),
-      materials:    data.materials.filter(m => this.inRange(m.date, range)),
-      qualityTests: data.qualityTests.filter(q => this.inRange(q.date, range)),
-      releases:     data.releases.filter(r => this.inRange(r.releaseDate, range))
+      productions:  data.productions.filter(p => this.inRange(p.date, range) && keepsLine(p) && keepsProduct(p)),
+      sessions:     data.sessions.filter(s => this.inRange(s.date, range) && keepsLine(s) && keepsProduct(s as any)),
+      materials:    data.materials.filter(m => this.inRange(m.date, range) && keepsLine(m) && keepsProduct(m)),
+      qualityTests: data.qualityTests.filter(q => this.inRange(q.date, range) && keepsLine(q) && keepsProduct(q)),
+      releases:     data.releases.filter(r => this.inRange(r.releaseDate, range) && keepsLine(r) && keepsProduct(r))
     };
   }
 

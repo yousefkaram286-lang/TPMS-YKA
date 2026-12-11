@@ -368,6 +368,10 @@ export class ReportsComponent implements OnInit {
         instance.datePreset = 'custom';
         instance.customStart = this.from();
         instance.customEnd = this.to();
+        // The Line and Product filters are part of what the screen shows, so the PDF
+        // gets them too (IV-03). The date range alone was not the whole filter.
+        instance.lineId = this.lineId();
+        instance.productId = this.productId();
         this.preparingExport.set(false);
       },
       error: () => {

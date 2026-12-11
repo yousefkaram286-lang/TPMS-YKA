@@ -371,6 +371,9 @@ export class ReportDialogComponent {
 
   // injected from parent after open
   data!: DashboardData;
+  /** The Line and Product the Reports screen is filtered by, carried into the PDF. */
+  lineId = '';
+  productId = '';
   reportService!: ReportService;
   dialogRef!: any;
 
@@ -391,7 +394,8 @@ export class ReportDialogComponent {
         this.datePreset === 'custom' ? this.customStart : undefined,
         this.datePreset === 'custom' ? this.customEnd : undefined
       );
-      const filtered = this.dashboardSvc.filterData(this.data, range);
+      const selection = { lineId: this.lineId, productId: this.productId };
+      const filtered = this.dashboardSvc.filterData(this.data, range, selection);
       // The five kinds with a layout of their own print the report the Reports screen
       // computes, so the PDF and the preview cannot disagree about a row or a total.
       const computedKind = REPORT_KINDS.includes(this.reportType as ReportKind) && this.reportType !== 'production'
@@ -399,7 +403,7 @@ export class ReportDialogComponent {
         ? this.reportType as ReportKind
         : null;
       const report = computedKind
-        ? buildReport(computedKind, { from: range.startDate, to: range.endDate, lineId: '', productId: '' }, {
+        ? buildReport(computedKind, { from: range.startDate, to: range.endDate, lineId: this.lineId, productId: this.productId }, {
             productions: filtered.productions,
             sessions: filtered.sessions,
             materials: filtered.materials,

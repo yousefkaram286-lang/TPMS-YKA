@@ -138,6 +138,21 @@ describe('ReportsComponent export wiring', () => {
     }
   });
 
+  it('hands the Line and Product filters on screen to the export dialog', () => {
+    // The date range was carried across, but the Line and Product selection was not,
+    // so a filtered screen exported the whole factory (IV-03).
+    const dialogRef: any = { componentInstance: {} };
+    dialog.open.and.returnValue(dialogRef);
+    const fixture = render();
+
+    fixture.componentInstance.setLine('lin-2');
+    fixture.componentInstance.setProduct('prd-2');
+    fixture.componentInstance.openExport();
+
+    expect(dialogRef.componentInstance.lineId).toBe('lin-2');
+    expect(dialogRef.componentInstance.productId).toBe('prd-2');
+  });
+
   it('offers no export to a role without the export right', () => {
     mayExport = false;
     const fixture = render();
