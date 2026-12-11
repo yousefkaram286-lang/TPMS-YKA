@@ -366,3 +366,4 @@ describe('Dashboard delayed loading', () => {
     expect(() => pending.next(EMPTY_DATA)).not.toThrow();
   });
 });
+

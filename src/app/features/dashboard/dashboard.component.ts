@@ -1896,7 +1896,12 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   // ─── Report Dialog ────────────────────────────────────────────────────────
 
   openReportDialog(): void {
-    if (!this.isAdmin() || !this.dataReady || this.loading || this.error) return;
+    // The button and the action must agree. The button is shown when the user holds
+    // reports:export, so the action checks the same permission: gating it on isAdmin()
+    // gave a User either a button that did nothing or no way to export what they were
+    // granted. Nothing here widens what a User may read - the dialog exports the
+    // snapshot the Dashboard already read for them.
+    if (!this.canExportReports() || !this.dataReady || this.loading || this.error) return;
     const dialogRef = this.dialog.open(ReportDialogComponent, {
       width: '520px',
       panelClass: 'report-dialog-panel'
