@@ -299,11 +299,13 @@ describe('Dashboard delayed loading', () => {
     fixture.destroy();
   });
 
-  it('shows translated resource errors, suppresses totals, and retries successfully', () => {
+  it('shows translated resource errors, suppresses totals, and retries successfully', async () => {
     const fixture = TestBed.createComponent(DashboardComponent);
     fixture.detectChanges();
     pending.error(new DashboardLoadError('materials', {code:'42501'}));
-    fixture.detectChanges();
+    // The failure is applied in a microtask so it lands after the change-detection
+    // pass that was running when it arrived; the component then renders it itself.
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(fixture.componentInstance.error).toBeTrue();
     expect(fixture.nativeElement.querySelector('.dashboard-content')).toBeNull();
     TestBed.inject(TranslationService).setLanguage('en');
