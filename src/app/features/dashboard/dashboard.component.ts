@@ -19,6 +19,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
 // Shared components
+import { buildReport } from '../reports/reports.service';
+import { REPORT_KINDS, ReportKind } from '../reports/reports.model';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AppCardComponent } from '../../shared/components/app-card/app-card.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -388,6 +390,24 @@ export class ReportDialogComponent {
         this.datePreset === 'custom' ? this.customEnd : undefined
       );
       const filtered = this.dashboardSvc.filterData(this.data, range);
+      // The five kinds with a layout of their own print the report the Reports screen
+      // computes, so the PDF and the preview cannot disagree about a row or a total.
+      const computedKind = REPORT_KINDS.includes(this.reportType as ReportKind) && this.reportType !== 'production'
+        && this.reportType !== 'materials' && this.reportType !== 'quality'
+        ? this.reportType as ReportKind
+        : null;
+      const report = computedKind
+        ? buildReport(computedKind, { from: range.startDate, to: range.endDate, lineId: '', productId: '' }, {
+            productions: filtered.productions,
+            sessions: filtered.sessions,
+            materials: filtered.materials,
+            tests: filtered.qualityTests,
+            releases: filtered.releases,
+            lines: this.data.lines,
+            products: this.data.products,
+            costs: this.data.unitCostsMaster ?? []
+          })
+        : undefined;
       const exported = await this.reportService.generate({
         type: this.reportType,
         range,
@@ -400,7 +420,8 @@ export class ReportDialogComponent {
         shifts: this.data.shifts,
         lines: this.data.lines,
         materialsMaster: this.data.materialsMaster,
-        unitCostsMaster: this.data.unitCostsMaster
+        unitCostsMaster: this.data.unitCostsMaster,
+        report
       });
       if (exported) this.dialogRef.close();
     } catch (err) {

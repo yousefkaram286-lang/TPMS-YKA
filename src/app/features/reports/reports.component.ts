@@ -264,15 +264,15 @@ export class ReportsComponent implements OnInit {
    * screen, with no warning. A null makes that impossible: the screen says the layout
    * is missing instead of printing something else (IV-03).
    */
-  private static readonly PDF_TYPE: Record<ReportKind, ReportType | null> = {
+  private static readonly PDF_TYPE: Record<ReportKind, ReportType> = {
     production: 'production',
     materials: 'materials',
     quality: 'quality',
-    downtime: null,
-    lines: null,
-    output: null,
-    costs: null,
-    efficiency: null,
+    downtime: 'downtime',
+    lines: 'lines',
+    output: 'output',
+    costs: 'costs',
+    efficiency: 'efficiency',
   };
 
   private filters = computed<ReportFilters>(() => ({
@@ -340,8 +340,9 @@ export class ReportsComponent implements OnInit {
    * here, the kind is carried across, and the date filter is preset to the range on
    * screen so the PDF matches the preview.
    */
-  /** True when the selected report has a PDF layout; false for the five that do not. */
-  readonly exportLayoutMissing = computed(() => ReportsComponent.PDF_TYPE[this.kind()] === null);
+  /** True when the selected report has no PDF layout. Every kind has one now; the
+   *  guard stays so a future report cannot silently export as another type. */
+  readonly exportLayoutMissing = computed(() => !ReportsComponent.PDF_TYPE[this.kind()]);
 
   openExport(): void {
     if (!this.canExportCurrent() || this.loading() || this.preparingExport()) return;
@@ -362,7 +363,7 @@ export class ReportsComponent implements OnInit {
         instance.data = data;
         instance.reportService = this.reportService;
         instance.dialogRef = dialogRef;
-        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()] as ReportType;
+        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()];
         instance.datePreset = 'custom';
         instance.customStart = this.from();
         instance.customEnd = this.to();

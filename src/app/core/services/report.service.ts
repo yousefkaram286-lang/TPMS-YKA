@@ -20,8 +20,22 @@ import { DateRange } from './dashboard.service';
 import { EfficiencyUtil } from '../utils/efficiency.util';
 import { MaterialConversionUtil, OK, CONFIGURATION_REQUIRED } from '../utils/material-conversion.util';
 import { QualityCalculationUtil } from '../utils/quality-calculation.util';
+import { reportCellText } from '../utils/report-cell.util';
 
-export type ReportType = 'production' | 'materials' | 'quality' | 'complete' | 'daily' | 'monthly';
+export type ReportType =
+  | 'production' | 'materials' | 'quality' | 'complete' | 'daily' | 'monthly'
+  // The five Reports-screen kinds that had no layout of their own and were printed
+  // as a Complete Report instead (IV-03).
+  | 'downtime' | 'lines' | 'output' | 'costs' | 'efficiency';
+
+/** A computed report, exactly as the Reports screen shows it (see buildReport). */
+export interface ComputedReport {
+  kpis: { labelKey: string; value: string }[];
+  columns: { key: string; labelKey: string; numeric?: boolean }[];
+  rows: { label: string; cells: Record<string, string | number> }[];
+  empty: boolean;
+  missing: string[];
+}
 export interface ReportParams {
   type: ReportType;
   range: DateRange;
@@ -42,6 +56,14 @@ export interface ReportParams {
    * excluded from every total. Config data is never modified.
    */
   unitCostsMaster?: UnitCost[];
+  /**
+   * The report the user is looking at, already aggregated by the Reports screen.
+   *
+   * The PDF prints this and nothing else for the five kinds that have a layout of
+   * their own, so the document cannot disagree with the preview: the rows, the
+   * figures and the missing-data notes are the same objects.
+   */
+  report?: ComputedReport;
 }
 
 /** One product aggregated within a line-level view of the daily/monthly report. */
@@ -290,6 +312,11 @@ export class ReportService {
       case 'complete':   this.buildPdfComplete(doc, p); break;
       case 'daily':      this.buildPdfDaily(doc, p); break;
       case 'monthly':    this.buildPdfMonthly(doc, p); break;
+      case 'downtime':
+      case 'lines':
+      case 'output':
+      case 'costs':
+      case 'efficiency': this.buildPdfComputed(doc, p); break;
     }
 
     // A page without a table (an empty report, or a section that ended on a page
@@ -829,6 +856,59 @@ export class ReportService {
   // ═══════════════════════════════════════════════════════════════════════════
   // PDF: PRODUCTION
   // ═══════════════════════════════════════════════════════════════════════════
+
+  /**
+   * Prints a report the Reports screen computed: its title, its KPI cards, its table
+   * and its missing-data notes, in the report language.
+   *
+   * Nothing is recomputed here. The rows and totals come from the same object the
+   * screen rendered, which is what makes preview and PDF agree (IV-03) - a second
+   * aggregation in the PDF layer is exactly how the two drift apart.
+   */
+  private buildPdfComputed(doc: jsPDF, p: ReportParams): void {
+    const report = p.report;
+    const title = this.translation.t('reports.kind.' + p.type);
+    this.drawHeader(doc, title);
+    let y = this.drawMetadata(doc, p, title, 40);
+
+    if (!report) {
+      y = this.drawNoData(doc, y);
+      return;
+    }
+
+    const colors: [number, number, number][] = [this.BRAND_DARK, this.BRAND_GOLD, [63, 125, 90], [70, 130, 180], [180, 130, 50], [160, 82, 45]];
+    y = this.drawSummaryCards(doc, report.kpis.map((kpi, index) => ({
+      label: this.translation.t(kpi.labelKey),
+      value: kpi.value,
+      color: colors[index % colors.length]
+    })), y);
+
+    if (report.empty || report.rows.length === 0) {
+      y = this.drawNoData(doc, y);
+    } else {
+      y = this.drawSectionTitle(doc, title, y);
+      const head = [report.columns.map(column => this.translation.t(column.labelKey))];
+      const body = report.rows.map(row => report.columns.map(column => this.reportCell(row, column.key)));
+      y = this.drawTable(doc, head, body, y);
+    }
+
+    if (report.missing.length) {
+      y += 3;
+      y = this.checkPageBreak(doc, y, 16, p);
+      y = this.drawSectionTitle(doc, this.translation.t('reports.pdf.Notes'), y);
+      for (const note of report.missing) {
+        doc.setFontSize(9);
+        doc.text(this.translation.t(note), 14, y + 4);
+        y += 5;
+      }
+    }
+  }
+
+  /** One cell of a computed report: a note key is translated, a number is formatted. */
+  private reportCell(row: { label: string; cells: Record<string, string | number> }, key: string): string {
+    const value = key === 'label' ? row.label : row.cells[key];
+    return reportCellText(value, key2 => this.translation.t(key2), number => this.fmtNum(number));
+  }
 
   private buildPdfProduction(doc: jsPDF, p: ReportParams): void {
     this.drawHeader(doc, this.translation.t('reports.pdf.Production_Report'));

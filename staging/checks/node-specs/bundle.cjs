@@ -34326,6 +34326,47 @@ describe("ReportsService period read", () => {
     expect(preFiltered.empty).toBe(full.empty);
   });
 });
+describe("the five reports that had no PDF layout", () => {
+  const filters2 = { from: "2026-01-01", to: "2026-01-31", lineId: "", productId: "" };
+  const production2 = { id: "p1", date: "2026-01-05", lineId: "l1", productId: "pr1", produced: 100 };
+  const session = {
+    id: "s1",
+    date: "2026-01-05",
+    lineId: "l1",
+    overtimeHours: 1,
+    dailyLineTime: [{ lineId: "l1", overtimeHours: 1, downtimeMinutes: 30, downtimeReason: "breakdown", notes: "" }]
+  };
+  const release = { id: "r1", releaseDate: "2026-01-05", lineId: "l1", productId: "pr1", releasedQuantity: 250 };
+  const materialRecord2 = {
+    id: "m1",
+    date: "2026-01-05",
+    lineId: "l1",
+    productId: "pr1",
+    mixCount: 2,
+    materials: [{ materialId: "mat1", materialName: "Cement", unit: "kg", actualQuantity: 100, theoreticalQuantity: 90, unitCost: 2, totalCost: 200, dimensionOk: true }]
+  };
+  const source2 = {
+    productions: [production2],
+    sessions: [session],
+    materials: [materialRecord2],
+    tests: [],
+    releases: [release],
+    lines: [{ id: "l1", name: "Line A" }],
+    products: [{ id: "pr1", name: "Solid Block" }],
+    costs: []
+  };
+  for (const kind of ["downtime", "lines", "output", "costs", "efficiency"]) {
+    it(`${kind} produces a printable report with columns and a table`, () => {
+      const result = buildReport(kind, filters2, source2);
+      expect(result.kind).toBe(kind);
+      expect(result.columns.length).toBeGreaterThan(1);
+      expect(result.columns[0].key).toBe("label");
+      expect(result.kpis.length).toBeGreaterThan(0);
+      expect(result.empty).toBe(false);
+      expect(result.rows.length).toBeGreaterThan(0);
+    });
+  }
+});
 
 // src/app/core/utils/fetch-all.util.spec.ts
 describe("fetchAllRows", () => {
@@ -34381,5 +34422,34 @@ describe("fetchAllRows", () => {
   });
   it("surfaces an error instead of an empty list", async () => {
     await expectAsync(fetchAllRows(async () => ({ data: null, error: { message: "boom" } }))).toBeRejectedWith({ message: "boom" });
+  });
+});
+
+// src/app/core/utils/report-cell.util.ts
+function reportCellText(value, translate, formatNumber) {
+  if (value === void 0 || value === null) return "";
+  if (typeof value === "number") return formatNumber(value);
+  return value.startsWith("reports.") ? translate(value) : value;
+}
+
+// src/app/core/utils/report-cell.util.spec.ts
+describe("report cell text", () => {
+  const translate = (key) => `T(${key})`;
+  const formatNumber = (value) => value.toFixed(2);
+  it("formats a number instead of printing it raw", () => {
+    expect(reportCellText(1234.5, translate, formatNumber)).toBe("1234.50");
+  });
+  it("translates a note key so the PDF says why a figure is missing", () => {
+    expect(reportCellText("reports.note.missingPrice", translate, formatNumber)).toBe("T(reports.note.missingPrice)");
+  });
+  it("prints plain text unchanged", () => {
+    expect(reportCellText("Cement", translate, formatNumber)).toBe("Cement");
+  });
+  it("prints nothing for an absent value, never a zero", () => {
+    expect(reportCellText(void 0, translate, formatNumber)).toBe("");
+    expect(reportCellText(null, translate, formatNumber)).toBe("");
+  });
+  it("keeps a genuine zero as a zero", () => {
+    expect(reportCellText(0, translate, formatNumber)).toBe("0.00");
   });
 });

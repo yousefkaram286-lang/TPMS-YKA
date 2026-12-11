@@ -253,3 +253,37 @@ describe('ReportsService period read', () => {
     expect(preFiltered.empty).toBe(full.empty);
   });
 });
+
+describe('the five reports that had no PDF layout', () => {
+  const filters = { from: '2026-01-01', to: '2026-01-31', lineId: '', productId: '' };
+  const production = { id: 'p1', date: '2026-01-05', lineId: 'l1', productId: 'pr1', produced: 100 } as never;
+  const session = {
+    id: 's1', date: '2026-01-05', lineId: 'l1', overtimeHours: 1,
+    dailyLineTime: [{ lineId: 'l1', overtimeHours: 1, downtimeMinutes: 30, downtimeReason: 'breakdown', notes: '' }]
+  } as never;
+  const release = { id: 'r1', releaseDate: '2026-01-05', lineId: 'l1', productId: 'pr1', releasedQuantity: 250 } as never;
+  const materialRecord = {
+    id: 'm1', date: '2026-01-05', lineId: 'l1', productId: 'pr1', mixCount: 2,
+    materials: [{ materialId: 'mat1', materialName: 'Cement', unit: 'kg', actualQuantity: 100, theoreticalQuantity: 90, unitCost: 2, totalCost: 200, dimensionOk: true }]
+  } as never;
+
+  const source = {
+    productions: [production], sessions: [session], materials: [materialRecord],
+    tests: [], releases: [release],
+    lines: [{ id: 'l1', name: 'Line A' } as never],
+    products: [{ id: 'pr1', name: 'Solid Block' } as never],
+    costs: []
+  };
+
+  for (const kind of ['downtime', 'lines', 'output', 'costs', 'efficiency'] as const) {
+    it(`${kind} produces a printable report with columns and a table`, () => {
+      const result = buildReport(kind, filters, source);
+      expect(result.kind).toBe(kind);
+      expect(result.columns.length).toBeGreaterThan(1);
+      expect(result.columns[0].key).toBe('label');
+      expect(result.kpis.length).toBeGreaterThan(0);
+      expect(result.empty).toBe(false);
+      expect(result.rows.length).toBeGreaterThan(0);
+    });
+  }
+});
