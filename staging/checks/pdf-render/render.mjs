@@ -36,14 +36,20 @@ const materials = [
 const releases = [{ id: 'r1', releaseDate: '2026-12-09', lineId: 'l1', productId: 'pr1', releasedQuantity: 500 }];
 const lines = [{ id: 'l1', name: 'Line 1' }, { id: 'l2', name: 'Line 2' }];
 const products = [{ id: 'pr1', name: 'Solid Block' }, { id: 'pr2', name: 'Hollow Block' }];
-const source = { productions, sessions, materials, tests: [], releases, lines, products, costs: [] };
+const qualityTests = [{ id: 'q1', date: '2026-12-09', testDate: '2026-12-09', productId: 'pr1', productName: 'Solid Block', lineId: 'l1', lineName: 'Line 1',
+  samples: [{ sampleNumber: 1, compression: 20, compressionResult: 'PASS' }, { sampleNumber: 2, compression: 21, compressionResult: 'PASS' }, { sampleNumber: 3, compression: 12, compressionResult: 'FAIL' }] }];
+const source = { productions, sessions, materials, tests: qualityTests, releases, lines, products, costs: [] };
 const range = { startDate: '2026-12-01', endDate: '2026-12-10', preset: 'custom', label: 'custom' };
 
 const service = new ReportService();
 const out = [];
-for (const kind of ['downtime', 'lines', 'output', 'costs', 'efficiency']) {
-  const report = buildReport(kind, { from: range.startDate, to: range.endDate, lineId: '', productId: '' }, source);
-  const params = { type: kind, range, productions, sessions, materials, qualityTests: [], releases, products, shifts: [{ id: 'sh1', name: 'Morning' }], lines, materialsMaster: [], unitCostsMaster: [], report };
+// The eight report kinds the Reports screen offers. Three print from the raw data in
+// the PDF layer; five print the report the screen computed.
+const KINDS = ['production', 'materials', 'quality', 'downtime', 'lines', 'output', 'costs', 'efficiency'];
+for (const kind of KINDS) {
+  const computed = ['downtime', 'lines', 'output', 'costs', 'efficiency'].includes(kind);
+  const report = computed ? buildReport(kind, { from: range.startDate, to: range.endDate, lineId: '', productId: '' }, source) : undefined;
+  const params = { type: kind, range, productions, sessions, materials, qualityTests: qualityTests, releases, products, shifts: [{ id: 'sh1', name: 'Morning' }], lines, materialsMaster: [], unitCostsMaster: [], report };
   await service.loadPdfLibraries();
   // esbuild's CJS interop leaves the module object where the app expects the class.
   const pdfMod = service.pdf;
@@ -54,6 +60,6 @@ for (const kind of ['downtime', 'lines', 'output', 'costs', 'efficiency']) {
   const bytes = doc.output('arraybuffer');
   const file = `${process.argv[2] ?? '/tmp/pdf-render'}/${kind}${LANG === 'ar' ? '-ar' : ''}.pdf`;
   fs.writeFileSync(file, Buffer.from(bytes));
-  out.push({ kind, pages: doc.getNumberOfPages(), bytes: bytes.byteLength, rows: report.rows.length, kpis: report.kpis.length });
+  out.push({ kind, pages: doc.getNumberOfPages(), bytes: bytes.byteLength, rows: report ? report.rows.length : null, kpis: report ? report.kpis.length : null });
 }
 console.log(JSON.stringify(out));
