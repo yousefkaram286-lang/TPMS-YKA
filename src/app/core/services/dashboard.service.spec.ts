@@ -2,7 +2,7 @@ import { ReportService } from './report.service';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
-import { DashboardService, DashboardLoadError, DashboardData, DateRange } from './dashboard.service';
+import { DashboardService, DashboardLoadError, DashboardData, DateRange, isTransportFailure } from './dashboard.service';
 import { ProductionService } from './production.service';
 import { ProductionSessionService } from './production-session.service';
 import { MaterialsService } from './materials.service';
@@ -825,5 +825,39 @@ describe('DashboardService', () => {
     expect(data!.materialsMaster.length).toBe(3);
     expect(data!.productions.length).toBe(1);
     expect(data!.unitCostsMaster.length).toBe(1);
+  });
+});
+
+describe('DashboardLoadError classification', () => {
+  // The four approved behaviours depend on this classification being right: a connection
+  // failure that reads as a query failure tells the user the wrong thing and hides that
+  // the app never reached the server.
+  const cases: { name: string; cause: any; reason: string }[] = [
+    { name: 'a TypeError from fetch', cause: new TypeError('Failed to fetch'), reason: 'connection' },
+    { name: 'a supabase error carrying the fetch message', cause: { message: 'TypeError: Failed to fetch' }, reason: 'connection' },
+    { name: 'a supabase error carrying Load failed (Safari)', cause: { message: 'Load failed' }, reason: 'connection' },
+    { name: 'status 0', cause: { status: 0, message: 'Request failed' }, reason: 'connection' },
+    { name: 'a refused connection code', cause: { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }, reason: 'connection' },
+    { name: '403', cause: { status: 403 }, reason: 'permission' },
+    { name: '42501', cause: { code: '42501' }, reason: 'permission' },
+    { name: '401', cause: { status: 401 }, reason: 'authentication' },
+    { name: 'PGRST301', cause: { code: 'PGRST301' }, reason: 'authentication' },
+    { name: 'a PostgREST 401 in code', cause: { code: '401', message: 'JWT expired' }, reason: 'authentication' },
+    { name: 'a JWT message without a status', cause: { message: 'JWT expired' }, reason: 'authentication' },
+    { name: 'a PostgREST 403 in code', cause: { code: '403', message: 'permission denied' }, reason: 'permission' },
+    { name: 'a statement timeout', cause: { code: '57014', message: 'canceling statement due to statement timeout' }, reason: 'query' },
+    { name: 'a missing relation', cause: { code: '42P01', message: 'relation "x" does not exist' }, reason: 'query' }
+  ];
+
+  for (const item of cases) {
+    it(`classifies ${item.name} as ${item.reason}`, () => {
+      expect(new DashboardLoadError('productions', item.cause).reason).withContext(item.name).toBe(item.reason as any);
+    });
+  }
+
+  it('does not treat a query failure as a connection failure', () => {
+    expect(isTransportFailure({ code: '57014', message: 'canceling statement due to statement timeout' })).toBeFalse();
+    expect(isTransportFailure(undefined)).toBeFalse();
+    expect(isTransportFailure({})).toBeFalse();
   });
 });

@@ -30,14 +30,44 @@ import { OutputRelease } from '../models/output-release.model';
 import { Material } from '../models/material.model';
 import { UnitCost } from '../models/unit-cost.model';
 
+/**
+ * True when the request never reached the API: the browser could not make the connection.
+ *
+ * This has to be recognised by shape, not by type. supabase-js catches the rejected fetch
+ * and hands the caller a PostgREST-shaped error object, so `cause instanceof TypeError`
+ * is false for a real network failure and the failure used to be classified as a query
+ * error - the user was told the query failed when the connection had. The shapes below
+ * are what a dead connection actually looks like at that boundary.
+ */
+export function isTransportFailure(cause: any): boolean {
+  if (!cause) return false;
+  if (cause instanceof TypeError) return true;
+  if (cause.name === 'TypeError' || cause.name === 'AbortError') return cause.name === 'TypeError';
+  if (cause.status === 0 || cause.statusCode === 0) return true;
+  if (cause.code === 'NETWORK_ERROR' || cause.code === 'ECONNREFUSED' || cause.code === 'ENOTFOUND') return true;
+  const text = [cause.message, cause.details, cause.error_description, cause.hint]
+    .filter((value: unknown) => typeof value === 'string')
+    .join(' ');
+  return /failed to fetch|fetch failed|load failed|network ?error|network request failed|connection (refused|reset)|err_connection/i.test(text);
+}
+
 export class DashboardLoadError extends Error {
   readonly reason: 'permission' | 'authentication' | 'connection' | 'query';
   constructor(readonly resource: keyof DashboardData, cause: any) {
     super('Dashboard data could not be loaded: ' + resource);
     this.name = 'DashboardLoadError';
-    this.reason = cause?.code === '42501' || cause?.status === 403 ? 'permission'
-      : cause?.status === 401 || cause?.code === 'PGRST301' ? 'authentication'
-      : cause instanceof TypeError || cause?.status === 0 ? 'connection' : 'query';
+    // PostgREST puts the HTTP status in `code` on the error object rather than in
+    // `status`, and a Supabase JWT failure arrives as PGRST301 or as a message about the
+    // token. All of those shapes mean the same thing and must not fall through to
+    // 'query', which would tell the user the query failed when the session had.
+    const code = String(cause?.code ?? '');
+    const text = `${cause?.message ?? ''} ${cause?.details ?? ''}`;
+    const unauthorised = cause?.status === 401 || code === '401' || code === 'PGRST301'
+      || /jwt|token (is )?(expired|invalid)|invalid claim|not authenticated/i.test(text);
+    const forbidden = cause?.status === 403 || code === '403' || code === '42501';
+    this.reason = forbidden ? 'permission'
+      : unauthorised ? 'authentication'
+      : isTransportFailure(cause) ? 'connection' : 'query';
   }
 }
 
