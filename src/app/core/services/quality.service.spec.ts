@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
 import { QualityService } from './quality.service';
+import { parseFilterTerm } from '../testing/storage-query-adapter';
 import { SupabaseService } from './supabase.service';
 import { ProductService } from './product.service';
 import { LineService } from './line.service';
@@ -135,6 +136,11 @@ function createSupabaseMock(seed: any[] = []) {
       columns: '*',
       filters: [] as { col: string; val: any }[],
       orderInfo: null as { col: string; desc: boolean } | null,
+      // The keyset read orders by a date and then by id and pages with .range(),
+      // so the fake has to hold the full order list, the seek predicate and the window.
+      orders: [] as { col: string; desc: boolean }[],
+      seek: [] as ((row: any) => boolean)[],
+      win: null as { from: number; to: number } | null,
       singleFlag: false,
       op: 'select' as 'select' | 'insert' | 'update' | 'delete',
       payload: null as any,
@@ -142,7 +148,15 @@ function createSupabaseMock(seed: any[] = []) {
 
       select() { return this; },
       eq(col: string, val: any) { this.filters.push({ col, val }); return this; },
-      order(col: string, opts?: { ascending?: boolean }) { this.orderInfo = { col, desc: opts?.ascending === false }; return this; },
+      order(col: string, opts?: { ascending?: boolean }) {
+        const spec = { col, desc: opts?.ascending === false };
+        this.orders.push(spec);
+        if (!this.orderInfo) this.orderInfo = spec;
+        return this;
+      },
+      or(expression: string) { this.seek.push(parseFilterTerm(`or(${expression})`)); return this; },
+      range(from: number, to: number) { this.win = { from, to }; return this; },
+      limit(count: number) { this.win = { from: 0, to: count - 1 }; return this; },
       single() { this.singleFlag = true; return this; },
       insert(p: any) { this.op = 'insert'; this.payload = p; return this; },
       update(p: any) { this.op = 'update'; this.payload = p; return this; },
@@ -152,7 +166,22 @@ function createSupabaseMock(seed: any[] = []) {
         if (this.table !== 'quality_tests') {
           return Promise.resolve({ data: null, error: { code: '42P01', message: `relation "${this.table}" does not exist` } });
         }
-        const list = [...store.values()].filter(r => matches(r, this.filters));
+        let list = [...store.values()].filter(r => matches(r, this.filters));
+        if (this.seek.length) list = list.filter(r => this.seek.every(p => p(r)));
+        if (this.orders.length > 1) {
+          list = [...list].sort((x: any, y: any) => {
+            for (const spec of this.orders) {
+              const a = x[spec.col];
+              const b = y[spec.col];
+              if (a == null && b == null) continue;
+              if (a == null) return spec.desc ? 1 : -1;
+              if (b == null) return spec.desc ? -1 : 1;
+              const cmp = String(a).localeCompare(String(b));
+              if (cmp !== 0) return spec.desc ? -cmp : cmp;
+            }
+            return 0;
+          });
+        }
 
         if (this.op === 'select') {
           if (this.singleFlag) {
@@ -162,7 +191,8 @@ function createSupabaseMock(seed: any[] = []) {
             const data = this.orderInfo ? sortRows(list, this.orderInfo)[0] : list[0];
             return Promise.resolve({ data: { ...data }, error: null });
           }
-          const data = this.orderInfo ? sortRows(list, this.orderInfo) : list;
+          let data = this.orderInfo ? sortRows(list, this.orderInfo) : list;
+          if (this.win) data = data.slice(this.win.from, this.win.to + 1);
           return Promise.resolve({ data: data.map(r => ({ ...r })), error: null });
         }
 

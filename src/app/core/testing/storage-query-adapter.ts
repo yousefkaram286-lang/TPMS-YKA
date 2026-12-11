@@ -37,7 +37,7 @@ function splitTopLevel(expression: string): string[] {
  * what the keyset filter uses (`date.lt.X,and(date.eq.X,id.gt.Y)`).
  * An unparseable term matches every row, so the fixture never silently hides data.
  */
-function parseFilterTerm(term: string): RowPredicate {
+export function parseFilterTerm(term: string): RowPredicate {
   const text = term.trim();
   if (text.startsWith('and(') && text.endsWith(')')) {
     const preds = splitTopLevel(text.slice(4, -1)).map(parseFilterTerm);

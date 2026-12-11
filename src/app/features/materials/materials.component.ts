@@ -134,7 +134,7 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
               <span>{{ translation.translate('materials.warning.noRecipe') }}</span>
             </div>
 
-            <div class="warning-alert mt-2" *ngIf="costWarnings.length  role="alert"> 0">
+            <div class="warning-alert mt-2" *ngIf="costWarnings.length > 0" role="alert">
               <mat-icon>warning</mat-icon>
               <span>{{ costWarnings.join(' · ') }} {{ translation.translate('materials.warning.costDeferred') }}</span>
             </div>

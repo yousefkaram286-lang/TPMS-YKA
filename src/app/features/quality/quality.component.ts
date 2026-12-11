@@ -210,7 +210,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
             </div>
 
             <!-- Configuration warnings (never invent Area / Standard / results) -->
-            <div class="warning-alert mt-4" *ngIf="configMessages.length  role="alert"> 0">
+            <div class="warning-alert mt-4" *ngIf="configMessages.length > 0" role="alert">
               <mat-icon>warning</mat-icon>
               <div>
                 <span *ngFor="let msg of configMessages" class="config-msg">{{ msg }}</span>
