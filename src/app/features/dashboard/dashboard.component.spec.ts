@@ -7,7 +7,7 @@
 // numbers / auth state are untouched by language switching.
 // ============================================================
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { of, from, Subject, throwError } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { DashboardComponent } from './dashboard.component';
@@ -367,3 +367,74 @@ describe('Dashboard delayed loading', () => {
   });
 });
 
+
+describe('Dashboard failure shapes', () => {
+  // Each shape is delivered and then the DOM is read WITHOUT calling
+  // fixture.detectChanges: the component itself has to make the failure visible.
+  // The old spec called detectChanges after injecting the error, which hid the gap.
+  function build(loadAll: () => any) {
+    const service = new FakeDashboardService();
+    (service as any).loadAll = loadAll;
+    TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, DashboardComponent],
+      providers: [
+        { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
+          rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
+        { provide: DashboardService, useValue: service },
+        { provide: AuthService, useValue: { isAdmin: () => true } },
+        { provide: ReportService, useValue: {} },
+        { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } }
+      ]
+    });
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+  function expectFailureShown(fixture: any) {
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.loading-state')).toBeNull();
+    expect(element.querySelector('.error-state')).not.toBeNull();
+    const retry = [...element.querySelectorAll('button')].find(b => /retry|إعادة/i.test((b as HTMLElement).innerText));
+    expect(retry).toBeDefined();
+    // A failed snapshot is not an empty factory: the totals stay off the screen.
+    expect(element.querySelector('.dashboard-content')).toBeNull();
+  }
+
+  it('shows the error for a synchronous Observable error', async () => {
+    const fixture = build(() => throwError(() => new DashboardLoadError('materials', { code: '42501' })));
+    await settle();
+    expectFailureShown(fixture);
+    fixture.destroy();
+  });
+
+  it('shows the error for a rejected promise', async () => {
+    const fixture = build(() => from(Promise.reject(new DashboardLoadError('releases', { code: 'PGRST' }))));
+    await settle();
+    expectFailureShown(fixture);
+    fixture.destroy();
+  });
+
+  it('shows the error for a failure that arrives late', async () => {
+    const late = new Subject<DashboardData>();
+    const fixture = build(() => late.asObservable());
+    await settle();
+    expect(fixture.componentInstance.loading).toBeTrue();
+    late.error(new DashboardLoadError('qualityTests', { code: 'ETIMEDOUT' }));
+    await settle();
+    expectFailureShown(fixture);
+    fixture.destroy();
+  });
+
+  it('does not turn a failed read into an empty dashboard', async () => {
+    const fixture = build(() => throwError(() => new DashboardLoadError('productions', { code: '401' })));
+    await settle();
+    const comp = fixture.componentInstance;
+    expect(comp.error).toBeTrue();
+    expect(comp.loading).toBeFalse();
+    expect((comp as any).dataReady).toBeFalse();
+    fixture.destroy();
+  });
+});

@@ -1614,9 +1614,20 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       error: (cause: unknown) => {
         if (token !== this.loadToken) return;
-        this.loadError = cause instanceof DashboardLoadError ? cause : undefined;
-        this.error = true;
-        this.loading = false;
+        const failure = cause instanceof DashboardLoadError ? cause : undefined;
+        // Apply the failure after the current change-detection pass, then render it.
+        // A query that fails during the first pass used to set these fields while
+        // Angular was still checking the view: it reported NG0100, abandoned that
+        // pass, and nothing scheduled another, so the skeleton stayed until the user
+        // happened to click something. A microtask runs once the pass is finished,
+        // and the explicit detectChanges below is what paints the error and Retry.
+        queueMicrotask(() => {
+          if (token !== this.loadToken) return;
+          this.loadError = failure;
+          this.error = true;
+          this.loading = false;
+          this.cdr.detectChanges();
+        });
       }
     });
   }
