@@ -170,6 +170,7 @@ export function buildReport(
     case 'materials': {
       const rows = new Map<string, ReportRow>();
       let unrecorded = 0;
+      let noTheoretical = 0;
       for (const record of materials) {
         for (const item of record.materials ?? []) {
           const row = byLabel(rows, item.materialName || item.materialId);
@@ -179,10 +180,19 @@ export function buildReport(
             continue;
           }
           addTo(row, 'actual', item.actualQuantity);
-          addTo(row, 'theoretical', item.theoreticalQuantity || 0);
+          // A missing recipe leaves no theoretical quantity. `|| 0` used to turn that
+          // into a zero, which reads as "the standard says nothing is needed" instead
+          // of "there is no standard on this record".
+          if (typeof item.theoreticalQuantity === 'number' && Number.isFinite(item.theoreticalQuantity)) {
+            addTo(row, 'theoretical', item.theoreticalQuantity);
+          } else {
+            noTheoretical += 1;
+            row.cells['theoretical'] = 'reports.note.missingRecipe';
+          }
         }
       }
       if (unrecorded > 0) missing.push('reports.note.missingQuantity');
+      if (noTheoretical > 0) missing.push('reports.note.missingRecipe');
       return {
         kind,
         kpis: [

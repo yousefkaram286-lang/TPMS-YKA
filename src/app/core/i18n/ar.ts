@@ -96,6 +96,7 @@ export const AR: TranslationCatalog = {
   'reports.col.efficiency': 'الكفاءة',
   'reports.note.missingQuantity': 'بعض الكميات لم تُسجل، ولا تدخل في الإجماليات.',
   'reports.note.missingCost': 'سجلات قديمة بلا تفصيل خامات ولا تكلفة محفوظة، فتكلفتها غير محسوبة.',
+  'reports.note.missingRecipe': 'بعض السجلات بلا كمية نظرية محفوظة (وصفة غير مُهيّأة وقت التسجيل)، فالمقارنة غير مكتملة.',
   'reports.note.missingPrice': 'بعض الخامات بلا تكلفة وحدة مُهيّأة، فتكلفتها غير محسوبة.',
   'reports.note.missingStandard': 'بعض العينات بلا معيار ضغط مُهيّأ، فلا تُحكم.',
   'reports.state.loading': 'جارٍ تحميل التقرير…',

@@ -65,6 +65,34 @@ describe('buildReport', () => {
     expect(result.rows[0].cells['actual']).toBeUndefined();
   });
 
+
+  it('leaves a missing theoretical quantity unknown instead of showing zero', () => {
+    const record = materialRecord({});
+    record.materials[0].actualQuantity = 100;
+    record.materials[0].theoreticalQuantity = null as unknown as number;
+    const result = buildReport('materials', filters, source({ materials: [record] }));
+    expect(result.rows[0].cells['theoretical']).toBe('reports.note.missingRecipe');
+    expect(result.missing).toContain('reports.note.missingRecipe');
+  });
+
+  it('keeps a genuine zero theoretical quantity as zero', () => {
+    const record = materialRecord({});
+    record.materials[0].actualQuantity = 100;
+    record.materials[0].theoreticalQuantity = 0;
+    const result = buildReport('materials', filters, source({ materials: [record] }));
+    expect(result.rows[0].cells['theoretical']).toBe(0);
+    expect(result.missing).not.toContain('reports.note.missingRecipe');
+  });
+
+  it('mixes known and unknown quantities without calling the partial total complete', () => {
+    const known = materialRecord({ id: 'k' });
+    const unknown = materialRecord({ id: 'u' });
+    unknown.materials[0].actualQuantity = null;
+    const result = buildReport('materials', filters, source({ materials: [known, unknown] }));
+    expect(result.missing).toContain('reports.note.missingQuantity');
+    expect(result.kpis.find(k => k.labelKey === 'reports.kpi.missing')?.value).toBe('1');
+  });
+
   it('does not turn a missing unit cost into a zero cost', () => {
     const result = buildReport('costs', filters, source({ materials: [materialRecord({})], costs: [] }));
     expect(result.rows[0].cells['cost']).toBe('reports.note.missingPrice');
