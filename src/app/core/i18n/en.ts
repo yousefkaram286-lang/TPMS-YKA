@@ -50,6 +50,7 @@ export const EN: TranslationCatalog = {
   'notifications.missingUnitCost': 'Material with no unit cost configured',
   'notifications.missingProductStandard': 'Product with no face area or compression standard',
   'notifications.unrecordedQuantity': 'Material quantity not recorded',
+  'reports.export.noLayout': 'This report has no PDF layout yet. It is not exported as a different report - choose Production, Materials or Quality, or the Complete report from the Dashboard.',
   'reports.title': 'Reports',
   'reports.subtitle': 'Operational reports built from recorded data',
   'reports.export': 'Download PDF',

@@ -47,6 +47,7 @@ export const AR: TranslationCatalog = {
   'notifications.missingUnitCost': 'خامة بلا تكلفة وحدة مُهيّأة',
   'notifications.missingProductStandard': 'منتج بلا مساحة وجه أو معيار ضغط',
   'notifications.unrecordedQuantity': 'كمية خامة غير مسجلة',
+  'reports.export.noLayout': 'لا يوجد قالب PDF لهذا التقرير بعد. لن يتم تصديره كتقرير آخر - اختر تقرير الإنتاج أو الخامات أو الجودة، أو التقرير الشامل من لوحة التحكم.',
   'reports.title': 'التقارير',
   'reports.subtitle': 'تقارير تشغيلية مبنية على البيانات المسجلة',
   'reports.export': 'تحميل PDF',

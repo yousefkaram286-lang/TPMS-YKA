@@ -52,6 +52,11 @@ import { ProductService } from '../../core/services/product.service';
         </div>
       </div>
 
+      <div class="warning-alert" *ngIf="exportUnsupported()" role="alert">
+        <mat-icon>info</mat-icon>
+        <span>{{ translation.translate('reports.export.noLayout') }}</span>
+      </div>
+
       <div class="card filters-card">
         <label class="field">
           <span>{{ translation.translate('reports.filter.kind') }}</span>
@@ -214,6 +219,9 @@ export class ReportsComponent implements OnInit {
   readonly error = signal(false);
   readonly lines = signal<Line[]>([]);
   readonly products = signal<Product[]>([]);
+  /** Set when the user asked to export a report the PDF layer has no layout for. */
+  readonly exportUnsupported = signal(false);
+
   /** True while the full dataset is being fetched for the PDF export. */
   readonly preparingExport = signal(false);
   /** Export needs the export right, not just the view right. */
@@ -247,15 +255,24 @@ export class ReportsComponent implements OnInit {
   }
 
   /** How each report kind maps onto the existing PDF report set. */
-  private static readonly PDF_TYPE: Record<ReportKind, ReportType> = {
+  /**
+   * Which PDF layout prints which report.
+   *
+   * The five nulls are reports the PDF layer has no layout for yet. They used to
+   * map to 'complete', so choosing Downtime, Lines, Output, Costs or Efficiency and
+   * pressing Export produced a Complete Report - a different document from the one on
+   * screen, with no warning. A null makes that impossible: the screen says the layout
+   * is missing instead of printing something else (IV-03).
+   */
+  private static readonly PDF_TYPE: Record<ReportKind, ReportType | null> = {
     production: 'production',
     materials: 'materials',
     quality: 'quality',
-    downtime: 'complete',
-    lines: 'complete',
-    output: 'complete',
-    costs: 'complete',
-    efficiency: 'complete',
+    downtime: null,
+    lines: null,
+    output: null,
+    costs: null,
+    efficiency: null,
   };
 
   private filters = computed<ReportFilters>(() => ({
@@ -323,8 +340,16 @@ export class ReportsComponent implements OnInit {
    * here, the kind is carried across, and the date filter is preset to the range on
    * screen so the PDF matches the preview.
    */
+  /** True when the selected report has a PDF layout; false for the five that do not. */
+  readonly exportLayoutMissing = computed(() => ReportsComponent.PDF_TYPE[this.kind()] === null);
+
   openExport(): void {
     if (!this.canExportCurrent() || this.loading() || this.preparingExport()) return;
+    if (this.exportLayoutMissing()) {
+      // Never print a different report than the one on screen.
+      this.exportUnsupported.set(true);
+      return;
+    }
     this.preparingExport.set(true);
     this.dashboardService.loadAll().subscribe({
       next: (data: DashboardData) => {
@@ -337,7 +362,7 @@ export class ReportsComponent implements OnInit {
         instance.data = data;
         instance.reportService = this.reportService;
         instance.dialogRef = dialogRef;
-        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()];
+        instance.reportType = ReportsComponent.PDF_TYPE[this.kind()] as ReportType;
         instance.datePreset = 'custom';
         instance.customStart = this.from();
         instance.customEnd = this.to();
