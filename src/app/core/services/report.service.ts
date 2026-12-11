@@ -434,6 +434,18 @@ export class ReportService {
 
   // ─── PDF Summary Cards ─────────────────────────────────────────────────────
 
+  /**
+   * One printed cell. A value that is missing must read as a dash, never as the word
+   * "undefined": a report is a document that leaves the building, and a row with an
+   * absent column used to print `String(undefined)` into the table.
+   */
+  private cell(value: unknown): string {
+    if (value === null || value === undefined) return '–';
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '–';
+    const text = String(value).trim();
+    return text === '' || text === 'undefined' || text === 'null' || text === 'NaN' ? '–' : text;
+  }
+
   private drawSummaryCards(doc: jsPDF, cards: { label: string; value: string; color: [number, number, number] }[], startY: number): number {
     const pageW = doc.internal.pageSize.getWidth();
     const x = 14;
@@ -482,7 +494,7 @@ export class ReportService {
     const lang = this.translation.isArabic() ? 'ar' : 'en';
     // Dates, numbers and units are respelled for the report language before the
     // columns are measured, so the widths match what is actually printed.
-    const displayBody = this.pdfDisplayRows(displayHead, body).map(row => row.map(cell => localizePdfText(cell, lang)));
+    const displayBody = this.pdfDisplayRows(displayHead, body).map(row => row.map(cell => localizePdfText(this.cell(cell), lang)));
     const arabic = this.translation.isArabic()
       ? this.arabicColumnWidths(doc, displayHead, displayBody)
       : undefined;
