@@ -8,3 +8,4 @@ import '../../../src/app/features/reports/reports.service.spec.ts';
 import '../../../src/app/core/utils/fetch-all.util.spec.ts';
 import '../../../src/app/core/utils/report-cell.util.spec.ts';
 import '../../../src/app/core/utils/pdf-locale.util.spec.ts';
+import '../../../src/app/core/utils/keyset-paging.util.spec.ts';

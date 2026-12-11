@@ -196,3 +196,32 @@ cost is that every period read changes shape, and a page can no longer be reques
 
 Neither index nor keyset is applied. The index is only worth applying together with a
 decision on the paging shape, and both wait on the user.
+
+## Keyset paging at 500k, as implemented (2026-12-11)
+
+`staging/perf/keyset-500k.mjs`. 500,000 production rows over 24 months, a 30-day window,
+page size 1000, median of three runs, in-process Postgres with the real migrations.
+
+| measure | without indexes | with `20261212_indexes.sql` |
+| --- | --- | --- |
+| full read of the window | 891 ms | 109 ms |
+| queries issued | 22 | 22 |
+| rows returned | 20,549 | 20,549 |
+| distinct ids returned | 20,549 | 20,549 |
+| heap growth | 8 MB | - |
+
+The read is 22 queries because the window holds 20,549 rows at 1000 per page, plus the
+empty page that proves the end. `distinct ids == rows returned` is the no-duplicate
+check; the window held 20,550 rows by the end because the insert test added one.
+
+Insert during the read: a row was inserted into the same window after the second page.
+The read still returned 20,549 rows, all distinct - the inserted row sorts ahead of the
+cursor, so it is not picked up mid-read and nothing already read is repeated. That is
+the property offset paging cannot offer.
+
+A bug this harness caught in itself, worth recording because it is the classic keyset
+mistake: the first version used the row comparison `(date, id) < (lastDate, lastId)`,
+which compares `id` in the same direction as `date`. With `date` descending and `id`
+ascending that repeats rows - it returned 78,770 rows for a 20,550-row window. The
+predicate has to be `date < lastDate or (date = lastDate and id > lastId)`, which is
+what `keysetFilter` builds for PostgREST.

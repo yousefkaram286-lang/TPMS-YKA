@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { DashboardRange } from '../models/dashboard-range';
-import { fetchAllRows, withPage } from '../utils/fetch-all.util';
+import { ROW_PAGE_SIZE } from '../utils/fetch-all.util';
+import { KeysetCursor, fetchKeysetRows, keysetFilter } from '../utils/keyset-paging.util';
 import { Observable, from, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
@@ -91,16 +92,20 @@ export class ProductionService {
   }
 
   getAll(range?: DashboardRange): Observable<Production[]> {
-    // Range-filtered in the database and read in pages, so a capped response can
-    // never become a wrong total. See fetch-all.util.ts.
-    const page = (from: number, to: number) => {
+    // Range-filtered in the database and read by seeking, so a capped response can
+    // never become a wrong total and an insert during the read cannot shift the
+    // window (see keyset-paging.util.ts). The order is the date column descending,
+    // then id ascending: unique, which is what makes the cursor exact.
+    const page = (after: KeysetCursor | null) => {
       let query = this.supabaseService.client.from(this.tableName).select('*');
       if (range) query = query.gte('date', range.startDate).lte('date', range.endDate);
-      // A unique tiebreaker: paging on a non-unique sort key can repeat or skip
-      // rows between pages, and a repeated row is a silently wrong total.
-      return withPage(query.order('date', { ascending: false }).order('id', { ascending: true }), from, to);
+      if (after) query = query.or(keysetFilter('date', after));
+      return query
+        .order('date', { ascending: false })
+        .order('id', { ascending: true })
+        .range(0, ROW_PAGE_SIZE - 1);
     };
-    return from(fetchAllRows<any>(page)).pipe(
+    return from(fetchKeysetRows<any>(page, 'date', (row: any) => ({ date: String(row.date), id: String(row.id) }))).pipe(
       map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );

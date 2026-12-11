@@ -8,6 +8,8 @@ import { ProductService } from './product.service';
 import { LineService } from './line.service';
 import { resolveDuplicateKeyError } from '../utils/supabase-error.util';
 import { QualityTest } from '../models/quality-test.model';
+import { ROW_PAGE_SIZE } from '../utils/fetch-all.util';
+import { KeysetCursor, fetchKeysetRows, keysetFilter } from '../utils/keyset-paging.util';
 import { QualityCalculationUtil } from '../utils/quality-calculation.util';
 import { MasterDataUtil } from '../utils/master-data.util';
 
@@ -83,16 +85,20 @@ export class QualityService {
   }
 
   getAll(range?: DashboardRange): Observable<QualityTest[]> {
-    // Range-filtered in the database and read in pages, so a capped response can
-    // never become a wrong total. See fetch-all.util.ts.
-    const page = (from: number, to: number) => {
+    // Range-filtered in the database and read by seeking, so a capped response can
+    // never become a wrong total and an insert during the read cannot shift the
+    // window (see keyset-paging.util.ts). The order is the date column descending,
+    // then id ascending: unique, which is what makes the cursor exact.
+    const page = (after: KeysetCursor | null) => {
       let query = this.supabaseService.client.from(this.tableName).select('*');
       if (range) query = query.gte('test_date', range.startDate).lte('test_date', range.endDate);
-      // A unique tiebreaker: paging on a non-unique sort key can repeat or skip
-      // rows between pages, and a repeated row is a silently wrong total.
-      return withPage(query.order('test_date', { ascending: false }).order('id', { ascending: true }), from, to);
+      if (after) query = query.or(keysetFilter('test_date', after));
+      return query
+        .order('test_date', { ascending: false })
+        .order('id', { ascending: true })
+        .range(0, ROW_PAGE_SIZE - 1);
     };
-    return from(fetchAllRows<any>(page)).pipe(
+    return from(fetchKeysetRows<any>(page, 'test_date', (row: any) => ({ date: String(row.test_date), id: String(row.id) }))).pipe(
       map((rows: any[]) => rows.map((row: any) => this.mapToModel(row))),
       catchError(err => throwError(() => err))
     );
