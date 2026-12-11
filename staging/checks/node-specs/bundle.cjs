@@ -34706,6 +34706,25 @@ describe("keyset reads", () => {
     expect(all.length).toBe(2500);
     expect(new Set(seen).size).toBe(2500);
   });
+  it("the paged read agrees with the single-shot aggregate it stands in for", async () => {
+    const quantityOf = (row) => Number(row.id.slice(1)) % 7;
+    const singleShot = sorted.reduce((sum, row) => sum + quantityOf(row), 0);
+    const paged = await fetchKeysetRows(async (after) => {
+      let from11 = 0;
+      if (after) from11 = sorted.findIndex((r) => r.date === after.date && r.id === after.id) + 1;
+      return { data: sorted.slice(from11, from11 + 400), error: null };
+    }, "date", (row) => ({ date: row.date, id: row.id }));
+    expect(paged.length).toBe(sorted.length);
+    expect(paged.reduce((sum, row) => sum + quantityOf(row), 0)).toBe(singleShot);
+    expect(new Set(paged.map((row) => row.id)).size).toBe(sorted.length);
+  });
+  it("refuses to return a partial set at the row ceiling", async () => {
+    let pages = 0;
+    await expectAsync(fetchKeysetRows(async () => {
+      const start = pages++ * 1e3;
+      return { data: Array.from({ length: 1e3 }, (_, i) => ({ id: "x" + (start + i), date: "2026-12-10" })), error: null };
+    }, "date", (row) => ({ date: String(row.date), id: String(row.id) }))).toBeRejectedWithError(/refusing to compute from a partial set/);
+  });
   it("stops only on an empty page", async () => {
     let calls = 0;
     const all = await fetchKeysetRows(

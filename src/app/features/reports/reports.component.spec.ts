@@ -79,6 +79,28 @@ describe('ReportsComponent export wiring', () => {
     expect(dialog.open).not.toHaveBeenCalled();
   });
 
+  it('checks the permission of the report own source screen, kind by kind', () => {
+    // A role that may open Materials but not Quality must export Materials and must not
+    // export Quality. The general guard above cannot catch a wrong mapping (IV-11).
+    const granted = ['reports:export', 'materials:view'];
+    const comp = render().componentInstance;
+    (comp as any).permissions = {
+      can: (p: string) => granted.includes(p), canView: () => true, canAny: () => true, rights: () => ({})
+    };
+
+    comp.setKind('materials');
+    expect(comp.canExportCurrent()).withContext('materials').toBeTrue();
+
+    comp.setKind('quality');
+    expect(comp.canExportCurrent()).withContext('quality').toBeFalse();
+    dialog.open.calls.reset();
+    comp.openExport();
+    expect(dialog.open).not.toHaveBeenCalled();
+
+    comp.setKind('costs');  // reads the Materials screen
+    expect(comp.canExportCurrent()).withContext('costs').toBeTrue();
+  });
+
   it('keeps the picked calendar day as the ISO day string the reports read', () => {
     const fixture = render();
     const comp = fixture.componentInstance;

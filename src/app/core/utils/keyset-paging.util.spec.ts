@@ -45,6 +45,33 @@ describe('keyset reads', () => {
     expect(new Set(seen).size).toBe(2500);
   });
 
+  it('the paged read agrees with the single-shot aggregate it stands in for', async () => {
+    // The completeness contract: paging must not change the answer. One query would
+    // return all 2500 rows and the database would sum them; the paged read has to
+    // produce the same count and the same total.
+    const quantityOf = (row: any) => Number(row.id.slice(1)) % 7;
+    const singleShot = sorted.reduce((sum, row) => sum + quantityOf(row), 0);
+    const paged = await fetchKeysetRows(async after => {
+      let from = 0;
+      if (after) from = sorted.findIndex(r => r.date === after.date && r.id === after.id) + 1;
+      return { data: sorted.slice(from, from + 400), error: null };
+    }, 'date', row => ({ date: row.date, id: row.id }));
+    expect(paged.length).toBe(sorted.length);
+    expect(paged.reduce((sum, row) => sum + quantityOf(row), 0)).toBe(singleShot);
+    expect(new Set(paged.map(row => row.id)).size).toBe(sorted.length);
+  });
+
+  it('refuses to return a partial set at the row ceiling', async () => {
+    // Past KEYSET_MAX_ROWS the read throws instead of handing back what it has: a
+    // capped read must never be printed as a complete period.
+    let pages = 0;
+    await expectAsync(fetchKeysetRows(async () => {
+      const start = pages++ * 1000;
+      return { data: Array.from({ length: 1000 }, (_, i) => ({ id: 'x' + (start + i), date: '2026-12-10' })), error: null };
+    }, 'date', row => ({ date: String(row.date), id: String(row.id) })))
+      .toBeRejectedWithError(/refusing to compute from a partial set/);
+  });
+
   it('stops only on an empty page', async () => {
     let calls = 0;
     const all = await fetchKeysetRows(async () => { calls++; return { data: calls === 1 ? [{ id: 'a', date: '2026-12-10' }] : [], error: null }; },
