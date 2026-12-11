@@ -23764,13 +23764,14 @@ var ROW_PAGE_SIZE = 1e3;
 var MAX_ROWS = 5e5;
 async function fetchAllRows(page) {
   const rows = [];
-  for (let index = 0; index * ROW_PAGE_SIZE < MAX_ROWS; index++) {
-    const from11 = index * ROW_PAGE_SIZE;
+  let from11 = 0;
+  while (rows.length < MAX_ROWS) {
     const { data, error } = await page(from11, from11 + ROW_PAGE_SIZE - 1);
     if (error) throw error;
     const batch = data ?? [];
+    if (batch.length === 0) return rows;
     rows.push(...batch);
-    if (batch.length < ROW_PAGE_SIZE) return rows;
+    from11 += batch.length;
   }
   throw new Error(`Query returned more than ${MAX_ROWS} rows; refusing to compute from a partial set.`);
 }
@@ -34323,5 +34324,62 @@ describe("ReportsService period read", () => {
     expect(preFiltered.kpis).toEqual(full.kpis);
     expect(preFiltered.rows).toEqual(full.rows);
     expect(preFiltered.empty).toBe(full.empty);
+  });
+});
+
+// src/app/core/utils/fetch-all.util.spec.ts
+describe("fetchAllRows", () => {
+  it("reads past the server page cap instead of stopping at it", async () => {
+    const all = Array.from({ length: 2500 }, (_, i) => ({ id: "r" + i }));
+    const calls = [];
+    const rows = await fetchAllRows(async (from11, to) => {
+      calls.push([from11, to]);
+      return { data: all.slice(from11, to + 1), error: null };
+    });
+    expect(rows.length).toBe(2500);
+    expect(calls).toEqual([
+      [0, ROW_PAGE_SIZE - 1],
+      [ROW_PAGE_SIZE, 2 * ROW_PAGE_SIZE - 1],
+      [2 * ROW_PAGE_SIZE, 3 * ROW_PAGE_SIZE - 1],
+      [2500, 2500 + ROW_PAGE_SIZE - 1]
+    ]);
+  });
+  it("does not treat a short page as the end when the server caps the response", async () => {
+    const all = Array.from({ length: 2500 }, (_, i) => ({ id: "r" + i }));
+    const CAP = 400;
+    const ranges = [];
+    const rows = await fetchAllRows(async (from11, to) => {
+      ranges.push([from11, to]);
+      return { data: all.slice(from11, Math.min(to + 1, from11 + CAP)), error: null };
+    });
+    expect(rows.length).toBe(2500);
+    expect(rows[2499]).toEqual({ id: "r2499" });
+    expect(ranges[1][0]).toBe(400);
+    expect(ranges[2][0]).toBe(800);
+  });
+  it("stops only on an empty page", async () => {
+    let calls = 0;
+    const rows = await fetchAllRows(async () => {
+      calls++;
+      return { data: calls === 1 ? [{ id: "a" }] : [], error: null };
+    });
+    expect(rows.length).toBe(1);
+    expect(calls).toBe(2);
+  });
+  it("reads exactly one more page when the last page is exactly full", async () => {
+    let calls = 0;
+    const rows = await fetchAllRows(async (from11, to) => {
+      calls++;
+      const size = from11 === 0 ? ROW_PAGE_SIZE : 0;
+      return { data: Array.from({ length: size }, (_, i) => ({ id: "r" + (from11 + i) })), error: null };
+    });
+    expect(rows.length).toBe(ROW_PAGE_SIZE);
+    expect(calls).toBe(2);
+  });
+  it("refuses to return a partial set beyond the ceiling", async () => {
+    await expectAsync(fetchAllRows(async (from11, to) => ({ data: Array.from({ length: ROW_PAGE_SIZE }, (_, i) => ({ id: "x" + from11 + i })), error: null }))).toBeRejectedWithError(new RegExp(`${MAX_ROWS} rows`));
+  });
+  it("surfaces an error instead of an empty list", async () => {
+    await expectAsync(fetchAllRows(async () => ({ data: null, error: { message: "boom" } }))).toBeRejectedWith({ message: "boom" });
   });
 });

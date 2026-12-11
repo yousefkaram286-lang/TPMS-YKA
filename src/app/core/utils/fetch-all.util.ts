@@ -24,13 +24,20 @@ export async function fetchAllRows<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
 ): Promise<T[]> {
   const rows: T[] = [];
-  for (let index = 0; index * ROW_PAGE_SIZE < MAX_ROWS; index++) {
-    const from = index * ROW_PAGE_SIZE;
+  let from = 0;
+  while (rows.length < MAX_ROWS) {
     const { data, error } = await page(from, from + ROW_PAGE_SIZE - 1);
     if (error) throw error;
     const batch = data ?? [];
+    // Only an EMPTY page means the end. A short page is not the end: PostgREST caps
+    // a response at a server-side maximum, so asking for 1000 rows and receiving 400
+    // says the server capped this response, not that the table has no more rows.
+    // Treating a short page as the last one silently truncated the set and every
+    // total computed from it.
+    if (batch.length === 0) return rows;
     rows.push(...batch);
-    if (batch.length < ROW_PAGE_SIZE) return rows;
+    // Advance by what actually arrived, so a capped response cannot skip rows.
+    from += batch.length;
   }
   throw new Error(`Query returned more than ${MAX_ROWS} rows; refusing to compute from a partial set.`);
 }
