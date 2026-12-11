@@ -52,6 +52,42 @@ Statuses used: **Already fixed**, **Still open**, **Partially fixed**, **Regress
 | IV-14 - accessibility and the Arabic number separator | Fixed | `eb6016c`; the a11y pass broke two templates, repaired in `e3e9a01` |
 | IV-15 - kg/cm² on the compression axis | Fixed | `9e25f8b` |
 
+## The access model, as the owner decided it
+
+Asked on 11 December 2026 whether the separation is one plant, several, or per line, the
+owner answered: one plant, two engineers doing the entry - one on production, quality and
+materials, the other on maintenance - and everything should be visible to everyone who
+uses the site. His reason, in his words: "It is not a military secret"; the goal is moving
+the data off paper onto the site and printing it well, without making the users or the data
+hard to handle.
+
+So the read side is intended behaviour, not a finding. `tpms_user_select` (SELECT,
+`to authenticated`, `using (public.tpms_role() is not null)`) lets any signed-in account
+read every row of every table, and that is what he wants. No per-plant, per-line or
+per-tenant predicate is to be added, and the RLS design that was going to be proposed for
+that isolation is cancelled rather than pending.
+
+Two guards come out of the same decision.
+
+1. **Destructive operations stay behind an admin.** A mis-tap by an entry user must not
+   remove a production record. Today the split is coarser than that: on a data table the
+   only policies are `tpms_admin_all` (ALL, `public.tpms_is_admin()`) and
+   `tpms_user_select` (SELECT, any role), so an admin can delete and an entry user cannot
+   write at all. Read from the migrations in this repository (15 tables, 35 policies) and
+   from the seven data tables read on the production dashboard on 11 December 2026. The
+   guard therefore has to widen writes while narrowing deletes: INSERT and UPDATE for any
+   authenticated account with a role, DELETE for admins only. That widening is a
+   permission change on production and is shown to him before it is applied.
+2. **A record says who entered it.** Every table already carries `created_at` and
+   `updated_at`; none carries a user column. The proposal is `created_by` and `updated_by`
+   defaulted to `auth.uid()` with an update trigger - not an audit trail, just enough that
+   a wrong figure can be traced to the person who can explain it.
+
+Order of work, as he set it: the full database dump first (the Free plan has no backups, so
+until one is taken there is nothing to restore from), then the delete guard and the entry
+stamp, then deploying the current build with CSP. The dump job and its completeness check
+are in `staging/checks/db-dump/`.
+
 ## Not closed, and deliberately not closed
 
 1. **The efficiency metric divergence.** The dashboard shows 92.3077% and the reports
@@ -76,7 +112,7 @@ Statuses used: **Already fixed**, **Still open**, **Partially fixed**, **Regress
 
 | Check | Command | Result |
 |---|---|---|
-| Full Angular suite | `npm run test:safe` | 883 of 883 SUCCESS, exit 0 |
+| Full Angular suite | `npm run test:safe` | 905 of 905 SUCCESS, exit 0 (at `f0f33c3`, 11 Dec 2026) |
 | Compiler-free specs | `npm run test:node-specs` | 68 specs, 0 failed |
 | Production build | `ng build --configuration production` | exit 0, `dist/tpms-web` 5.0 MB, 19 warnings, 0 errors |
 | CSP delivery | `npm run verify:csp` | exit 0, 46 checks agree |
