@@ -46,7 +46,10 @@ SELECT 'stg-mat-' || d || '-' || l, to_char(DATE '2026-12-10' - d, 'YYYY-MM-DD')
     jsonb_build_object('materialId','stg-sand','materialName','Sand','unit','kg','actualQuantity',3250),
     jsonb_build_object('materialId','stg-agg','materialName','Aggregate','unit','kg','actualQuantity',NULL),
     jsonb_build_object('materialId','stg-water','materialName','Water','unit','L','actualQuantity',0)),
-  NULL
+  -- Cost fixtures: every third day records no cost at all (unknown), every third a
+  -- genuine zero, and the rest a positive stored total. A report that treats an
+  -- unknown cost as zero, or re-prices a stored one, shows up against this seed.
+  CASE d % 3 WHEN 0 THEN NULL WHEN 1 THEN 0 ELSE round(((80 + d * 7) * 2.35)::numeric, 2) END
 FROM generate_series(0, 13) d, generate_series(1, 2) l ON CONFLICT DO NOTHING;
 INSERT INTO public.quality_tests (id, date, product_id, product_name, line_id, line_name, test_date, samples)
 SELECT 'stg-q-' || d || '-' || l, to_char(DATE '2026-12-10' - d, 'YYYY-MM-DD'), 'stg-block', 'Staging Block', 'stg-line-' || l, 'Staging Line ' || l, to_char(DATE '2026-12-10' - d, 'YYYY-MM-DD'),
