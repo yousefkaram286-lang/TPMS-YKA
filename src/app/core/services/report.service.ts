@@ -1101,7 +1101,10 @@ export class ReportService {
       y = this.drawTable(doc, head, body, y, this.buildQualityColumnStyles(), true);
 
       y += 3;
-      y = this.checkPageBreak(doc, y, 24, p);
+      // The summary is a six-row table: short enough to keep whole, so the break is checked
+      // against the title AND the table. Checking only the title let the table start at the
+      // foot of a page and split after two rows.
+      y = this.checkPageBreak(doc, y, ReportService.QUALITY_SUMMARY_BLOCK_HEIGHT, p);
       y = this.drawSectionTitle(doc, this.translation.t('reports.pdf.Quality_Summary'), y);
       y = this.drawQualityMetricsTable(doc, {
         recorded: stats.recorded, assessed: stats.assessed,
@@ -1392,7 +1395,10 @@ export class ReportService {
         ]), y);
 
       y += 3;
-      y = this.checkPageBreak(doc, y, 24, p);
+      // The summary is a six-row table: short enough to keep whole, so the break is checked
+      // against the title AND the table. Checking only the title let the table start at the
+      // foot of a page and split after two rows.
+      y = this.checkPageBreak(doc, y, ReportService.QUALITY_SUMMARY_BLOCK_HEIGHT, p);
       y = this.drawSectionTitle(doc, this.translation.t('reports.pdf.Quality_Summary'), y);
       y = this.drawQualityMetricsTable(doc, {
         recorded: stats.recorded, assessed: stats.assessed,
@@ -1599,6 +1605,9 @@ export class ReportService {
         `${l.timeEfficiency.toFixed(1)}%`, String(l.samples), String(l.passed), String(l.failed)
       ]), y, columnStyles, false, visuals);
   }
+
+  /** Height reserved for the Quality summary block (title + header + six metric rows). */
+  private static readonly QUALITY_SUMMARY_BLOCK_HEIGHT = 84;
 
   private drawQualityMetricsTable(doc: jsPDF, q: { recorded: number; assessed: number; passed: number; failed: number; passRate: string }, y: number, columnStyles?: Record<number, object>, visuals?: PdfTableVisuals): number {
     return this.drawTable(doc, [[this.translation.t('reports.pdf.Metric'), this.translation.t('reports.pdf.Value')]], [
