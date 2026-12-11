@@ -1391,6 +1391,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   private reportSvc = inject(ReportService);
   private dialog = inject(MatDialog);
   private cdr = inject(ChangeDetectorRef);
+  /** Identifies the newest load, so a superseded response cannot repaint the screen. */
+  private loadToken = 0;
   private auth = inject(AuthService);
   readonly translation = inject(TranslationService);
 
@@ -1587,6 +1589,10 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   load(): void {
     this.loadSubscription?.unsubscribe();
+    // A load started while another was in flight makes the older answer stale. The
+    // token is how a late response is recognised and dropped instead of painting a
+    // period the user has already moved away from.
+    const token = ++this.loadToken;
     this.dataReady = false;
     this.loading = true;
     this.error = false;
@@ -1595,6 +1601,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.loadSubscription = this.dashboardSvc.loadAll(this.currentRange).subscribe({
       next: data => {
+        if (token !== this.loadToken) return;
         this.allData = data;
         this.dataReady = true;
         this.loading = false;
@@ -1606,6 +1613,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       },
       error: (cause: unknown) => {
+        if (token !== this.loadToken) return;
         this.loadError = cause instanceof DashboardLoadError ? cause : undefined;
         this.error = true;
         this.loading = false;

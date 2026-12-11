@@ -281,6 +281,24 @@ describe('Dashboard delayed loading', () => {
     fixture.destroy();
   });
 
+  it('drops a response from a load the user has already replaced', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    const superseded = pending;
+    pending = new Subject<DashboardData>();
+    comp.selectPreset('last30');
+    expect(comp.loading).toBeTrue();
+    // The first load answers after the user moved on: it must not paint anything.
+    superseded.next(EMPTY_DATA);
+    expect(comp.loading).toBeTrue();
+    expect(comp.error).toBeFalse();
+    pending.next(EMPTY_DATA);
+    expect(comp.loading).toBeFalse();
+    expect(comp.stats.totalProduction).toBe(1234);
+    fixture.destroy();
+  });
+
   it('shows translated resource errors, suppresses totals, and retries successfully', () => {
     const fixture = TestBed.createComponent(DashboardComponent);
     fixture.detectChanges();
