@@ -1652,6 +1652,20 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         // and the explicit detectChanges below is what paints the error and Retry.
         queueMicrotask(() => {
           if (token !== this.loadToken) return;
+          if (failure?.reason === 'authentication') {
+            // An expired session is not a data problem to retry: sign out and let the
+            // Login page take over. Nothing from the old session may stay on screen,
+            // so the snapshot is dropped before the route changes - and no Retry is
+            // offered for a session that cannot come back by retrying (401).
+            this.dataReady = false;
+            this.loading = false;
+            this.error = false;
+            this.loadError = undefined;
+            // logout() clears the session and navigates to Login, which unmounts this
+            // view; dataReady already stopped the snapshot from being rendered.
+            void this.auth.logout();
+            return;
+          }
           this.loadError = failure;
           this.error = true;
           this.loading = false;

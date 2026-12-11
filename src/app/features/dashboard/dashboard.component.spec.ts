@@ -374,7 +374,11 @@ describe('Dashboard failure shapes', () => {
   // Each shape is delivered and then the DOM is read WITHOUT calling
   // fixture.detectChanges: the component itself has to make the failure visible.
   // The old spec called detectChanges after injecting the error, which hid the gap.
+  let logoutSpy: jasmine.Spy;
+
+  function resetLogoutSpy() { logoutSpy = jasmine.createSpy('logout').and.returnValue(Promise.resolve()); }
   function build(loadAll: () => any) {
+    resetLogoutSpy();
     const service = new FakeDashboardService();
     (service as any).loadAll = loadAll;
     TestBed.configureTestingModule({
@@ -383,7 +387,7 @@ describe('Dashboard failure shapes', () => {
         { provide: PermissionService, useValue: { can: () => true, canAny: () => true, canView: () => true,
           rights: () => ({ view: true, create: true, edit: true, delete: true, export: true }) } },
         { provide: DashboardService, useValue: service },
-        { provide: AuthService, useValue: { isAdmin: () => true } },
+        { provide: AuthService, useValue: { isAdmin: () => true, logout: logoutSpy } },
         { provide: ReportService, useValue: {} },
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } }
       ]
@@ -447,10 +451,12 @@ describe('Dashboard failure shapes', () => {
   // from the DOM without any further interaction. 401 and 403 arrive as a PostgREST
   // status, a network failure arrives as a TypeError, and a slow query arrives after the
   // page has already painted.
-  const SHAPES: { name: string; cause: any; reason: 'authentication' | 'permission' | 'connection' }[] = [
-    { name: '401 unauthenticated', cause: { status: 401 }, reason: 'authentication' },
+  // 401 is not here: an expired session signs out instead of offering Retry, and the
+  // spec below pins that. These are the shapes that keep the error surface.
+  const SHAPES: { name: string; cause: any; reason: 'permission' | 'connection' | 'query' }[] = [
     { name: '403 forbidden', cause: { status: 403 }, reason: 'permission' },
-    { name: 'network failure', cause: new TypeError('Failed to fetch'), reason: 'connection' }
+    { name: 'network failure', cause: new TypeError('Failed to fetch'), reason: 'connection' },
+    { name: 'query failure', cause: { code: '57014', message: 'statement timeout' }, reason: 'query' }
   ];
 
   for (const shape of SHAPES) {
@@ -483,10 +489,25 @@ describe('Dashboard failure shapes', () => {
     expect(forbiddenText).not.toBe(offlineText);
   });
 
+  it('signs out on an expired session and offers no Retry (approved 401 behaviour)', async () => {
+    // 401 is an authentication flow, not a data failure: the session cannot come back
+    // by retrying, so the user is sent to Login and nothing from the old session stays
+    // on screen.
+    const fixture = build(() => throwError(() => new DashboardLoadError('materials', { status: 401 })));
+    await settle();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(logoutSpy).toHaveBeenCalled();
+    expect(element.querySelector('.error-state')).toBeNull();
+    expect(element.querySelector('.dashboard-content')).toBeNull();
+    expect(fixture.componentInstance.error).toBeFalse();
+    expect((fixture.componentInstance as any).dataReady).toBeFalse();
+    fixture.destroy();
+  });
+
   it('recovers on one click of Retry and shows the data', async () => {
     let attempt = 0;
     const fixture = build(() => (++attempt === 1
-      ? throwError(() => new DashboardLoadError('materials', { status: 401 }))
+      ? throwError(() => new DashboardLoadError('materials', { status: 403 }))
       : of(EMPTY_DATA)));
     await settle();
     expectFailureShown(fixture);
