@@ -516,6 +516,17 @@ export class ReportService {
       ...(this.translation.isArabic() ? this.arabicWidths : this.buildColumnStyles(head[0]?.length ?? 0)),
       ...(columnStylesOverride ?? {})
     };
+    // Dates sit on the same edge as the numbers. In an Arabic table the text runs from the
+    // right, so a date column left-aligned among right-aligned figures reads as a mistake -
+    // the header is on the right, the numbers are on the right, the dates were not. The
+    // column is recognised by its own header, before translation, so every layout that
+    // prints a date gets it without listing them one by one.
+    if (this.translation.isArabic()) {
+      (head[0] ?? []).forEach((label, index) => {
+        if (!/\bdate\b|تاريخ/i.test(String(label))) return;
+        columnStyles[index] = { ...(columnStyles[index] as object ?? {}), halign: 'right' };
+      });
+    }
     const widthKeys = Object.keys(columnStyles).map(Number);
     const hasExplicitWidths = widthKeys.length > 0
       && widthKeys.every(key => (columnStyles as any)[key]?.cellWidth != null);
