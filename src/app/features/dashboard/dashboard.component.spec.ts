@@ -411,7 +411,10 @@ describe('Dashboard failure shapes', () => {
   });
 
   it('shows the error for a rejected promise', async () => {
-    const fixture = build(() => from(Promise.reject(new DashboardLoadError('releases', { code: 'PGRST' }))));
+    // Rejected after subscription, so the rejection is delivered to the component
+    // rather than escaping as an unhandled promise rejection and aborting the run.
+    const fixture = build(() => from(new Promise((_, reject) => setTimeout(
+      () => reject(new DashboardLoadError('releases', { code: 'PGRST' })), 0))));
     await settle();
     expectFailureShown(fixture);
     fixture.destroy();
