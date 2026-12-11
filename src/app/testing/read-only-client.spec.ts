@@ -31,3 +31,33 @@ describe('isolated in-memory application data', () => {
   expect(result.error.code).toBe('42501');
  });
 });
+
+ describe('writable store', () => {
+  const tables = () => ({
+   releases: [
+    { id: 'a', released_quantity: 100 },
+    { id: 'b', released_quantity: 200 }
+   ]
+  });
+  it('applies an update only to the rows the caller filtered', async () => {
+   const client = new ReadOnlyFixtureClient(tables(), 0, '', true);
+   await client.from('releases').update({ released_quantity: 4444 }).eq('id', 'a');
+   const after: any = await client.from('releases').select();
+   expect(after.data.map((r: any) => [r.id, r.released_quantity])).toEqual([['a', 4444], ['b', 200]]);
+  });
+  it('refuses an update or delete with no filter instead of rewriting the whole table', async () => {
+   const client = new ReadOnlyFixtureClient(tables(), 0, '', true);
+   const update: any = await client.from('releases').update({ released_quantity: 1 });
+   const remove: any = await client.from('releases').delete();
+   expect(update.error.code).toBe('FIXTURE_UNFILTERED_WRITE');
+   expect(remove.error.code).toBe('FIXTURE_UNFILTERED_WRITE');
+   const after: any = await client.from('releases').select();
+   expect(after.data.length).toBe(2);
+  });
+  it('deletes only the filtered row', async () => {
+   const client = new ReadOnlyFixtureClient(tables(), 0, '', true);
+   await client.from('releases').delete().eq('id', 'a');
+   const after: any = await client.from('releases').select();
+   expect(after.data.map((r: any) => r.id)).toEqual(['b']);
+  });
+ });

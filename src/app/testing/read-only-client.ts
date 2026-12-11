@@ -36,21 +36,6 @@ export class ReadOnlyFixtureClient {
  * .insert(row).select().single(), so the returned object has to answer select,
  * single, maybeSingle, eq, order and limit as well as being a promise.
  */
-function chain(promise: Promise<any>): any {
-  const wrap = {
-    select: () => wrap,
-    eq: () => wrap,
-    order: () => wrap,
-    limit: () => wrap,
-    range: () => wrap,
-    single: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
-    maybeSingle: () => promise.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error })),
-    then: (resolve: any, reject: any) => promise.then(resolve, reject),
-    catch: (reject: any) => promise.catch(reject)
-  };
-  return wrap;
-}
-
 class FixtureQuery {
   private rows: any[];
   private applied: Record<string, unknown> = {};
@@ -70,27 +55,57 @@ class FixtureQuery {
   is(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
   single(): Promise<any> { return this.resolve(true); }
   maybeSingle(): Promise<any> { return this.resolve(true); }
-  insert(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('insert', payload)); }
-  update(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('update', payload)); }
-  upsert(payload: any): any { this.refuseIfReadOnly(); return chain(this.write('upsert', payload)); }
-  delete(): any { this.refuseIfReadOnly(); return chain(this.write('delete', null)); }
+  insert(payload: any): any { this.refuseIfReadOnly(); return this.deferredWrite('insert', payload); }
+  update(payload: any): any { this.refuseIfReadOnly(); return this.deferredWrite('update', payload); }
+  upsert(payload: any): any { this.refuseIfReadOnly(); return this.deferredWrite('upsert', payload); }
+  delete(): any { this.refuseIfReadOnly(); return this.deferredWrite('delete', null); }
+  /**
+   * A write runs only once the caller awaits it, so the filters it chains
+   * afterwards (`.update(row).eq('id', id)`) are known when it runs.
+   *
+   * Writing eagerly lost those filters: an update ran against every row in the
+   * table, which is how one edited release record rewrote all 29 rows and gave
+   * them the same id. A real PostgREST update or delete without a filter is
+   * refused, and so is this one.
+   */
+  private deferredWrite(kind: 'insert' | 'update' | 'upsert' | 'delete', payload: any): any {
+    const filters: Record<string, unknown> = {};
+    let started: Promise<any> | null = null;
+    const run = (): Promise<any> => (started ??= this.write(kind, payload, filters));
+    const first = (result: any) => ({ data: Array.isArray(result.data) ? (result.data[0] ?? null) : result.data, error: result.error });
+    const wrap: any = {
+      select: () => wrap,
+      eq: (column: string, value: unknown) => { filters[column] = value; return wrap; },
+      order: () => wrap,
+      limit: () => wrap,
+      range: () => wrap,
+      single: () => run().then(first),
+      maybeSingle: () => run().then(first),
+      then: (resolve: any, reject: any) => run().then(resolve, reject),
+      catch: (reject: any) => run().catch(reject)
+    };
+    return wrap;
+  }
   /** Read-only refusal is thrown synchronously, so a caller cannot mistake a rejection for a no-op. */
   private refuseIfReadOnly(): void { if (!this.writable) throw new Error('Fixture client is read-only.'); }
   then(resolve: (value: any) => void, reject: (error: unknown) => void): Promise<void> {
     return this.resolve().then(resolve, reject);
   }
   private store(): any[] { return (this.tables[this.table] ??= []); }
-  private async write(kind: 'insert' | 'update' | 'upsert' | 'delete', payload: any): Promise<any> {
+  private async write(kind: 'insert' | 'update' | 'upsert' | 'delete', payload: any, filters: Record<string, unknown> = {}): Promise<any> {
     if (this.delayMs) await new Promise(resolve => setTimeout(resolve, this.delayMs));
     if (this.failed) return { data: null, error: { message: 'Synthetic permission failure', code: '42501' } };
     const store = this.store();
     const rows = Array.isArray(payload) ? payload : payload ? [payload] : [];
+    if ((kind === 'update' || kind === 'delete') && Object.keys(filters).length === 0) {
+      return { data: null, error: { message: 'A filtered update or delete is required', code: 'FIXTURE_UNFILTERED_WRITE' } };
+    }
     if (kind === 'insert' || kind === 'upsert') {
       for (const row of rows) store.push(structuredClone(row));
       this.persist();
       return { data: structuredClone(rows), error: null };
     }
-    const matches = (row: any) => Object.entries(this.applied).every(([column, value]) => row[column] === value);
+    const matches = (row: any) => Object.entries(filters).every(([column, value]) => row[column] === value);
     if (kind === 'update') {
       const updated: any[] = [];
       for (const row of store) if (matches(row)) { Object.assign(row, structuredClone(payload)); updated.push(structuredClone(row)); }
