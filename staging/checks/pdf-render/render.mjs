@@ -1,18 +1,23 @@
 import { ReportService } from '/tmp/port/src/app/core/services/report.service.ts';
 import { buildReport } from '/tmp/port/src/app/features/reports/reports.service.ts';
 import { EN } from '/tmp/port/src/app/core/i18n/en.ts';
+import { AR } from '/tmp/port/src/app/core/i18n/ar.ts';
 import * as fonts from '/tmp/port/src/app/core/utils/pdf-arabic-font.ts';
 import fs from 'node:fs';
 
 const interpolate = (text, params) => (params
   ? String(text).replace(/\{(\w+)\}/g, (_, name) => (params[name] ?? `{${name}}`))
   : text);
+// Second argument: 'ar' renders the same five reports in Arabic, which is the only
+// way to see the RTL layout of a page that has never been printed before.
+const LANG = process.argv[3] === 'ar' ? 'ar' : 'en';
+const CATALOG = LANG === 'ar' ? AR : EN;
 globalThis.__translation = {
-  t: (key, params) => interpolate(EN[key] ?? key, params),
-  translate: (key, params) => interpolate(EN[key] ?? key, params),
-  isArabic: () => false,
-  dir: () => 'ltr',
-  currentLanguage: () => 'en'
+  t: (key, params) => interpolate(CATALOG[key] ?? key, params),
+  translate: (key, params) => interpolate(CATALOG[key] ?? key, params),
+  isArabic: () => LANG === 'ar',
+  dir: () => (LANG === 'ar' ? 'rtl' : 'ltr'),
+  currentLanguage: () => LANG
 };
 
 const day = (n) => new Date(2026, 11, n);
@@ -47,7 +52,7 @@ for (const kind of ['downtime', 'lines', 'output', 'costs', 'efficiency']) {
   if (tableMod && typeof tableMod !== 'function') service.pdfTable = tableMod.default ?? tableMod;
   const doc = service.buildPdfDoc(params, fonts);
   const bytes = doc.output('arraybuffer');
-  const file = `${process.argv[2] ?? '/tmp/pdf-render'}/${kind}.pdf`;
+  const file = `${process.argv[2] ?? '/tmp/pdf-render'}/${kind}${LANG === 'ar' ? '-ar' : ''}.pdf`;
   fs.writeFileSync(file, Buffer.from(bytes));
   out.push({ kind, pages: doc.getNumberOfPages(), bytes: bytes.byteLength, rows: report.rows.length, kpis: report.kpis.length });
 }

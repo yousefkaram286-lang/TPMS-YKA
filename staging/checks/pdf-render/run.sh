@@ -8,7 +8,7 @@ mkdir -p "$out"
   --outfile="$repo/.pdf-bundle.mjs" --alias:@angular/core="$here/core-stub.mjs" \
   --alias:@angular/core/testing="$here/core-stub.mjs" \
   --external:jspdf --external:jspdf-autotable --external:chart.js --log-level=warning
-node "$repo/.pdf-bundle.mjs" "$out"
+node "$repo/.pdf-bundle.mjs" "$out" "${2:-en}"
 rm -f "$repo/.pdf-bundle.mjs"
 for f in "$out"/*.pdf; do pdftoppm -png -r 100 -f 1 -l 1 "$f" "${f%.pdf}"; done
 ls -la "$out"
