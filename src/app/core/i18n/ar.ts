@@ -205,6 +205,7 @@ export const AR: TranslationCatalog = {
   'users.error.loadFailed': 'فشل تحميل المستخدمين.',
 
   // ── Dashboard ─────────────────────────────────────────
+  'dashboard.chart.compressionUnit': 'كجم/سم²',
   'dashboard.title': 'لوحة التحكم',
   'dashboard.subtitle': 'نظرة عامة على المصنع وتحليلات الأداء',
   'dashboard.downloadReport': 'تحميل التقرير',

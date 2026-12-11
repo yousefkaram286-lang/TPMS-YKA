@@ -208,6 +208,7 @@ export const EN: TranslationCatalog = {
   'users.error.loadFailed': 'Failed to load users.',
 
   // ── Dashboard ─────────────────────────────────────────
+  'dashboard.chart.compressionUnit': 'kg/cm²',
   'dashboard.title': 'Dashboard',
   'dashboard.subtitle': 'Factory overview and performance analytics',
   'dashboard.downloadReport': 'Download Report',

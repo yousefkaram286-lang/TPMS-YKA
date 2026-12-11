@@ -1849,7 +1849,12 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
             spanGaps: true
           }]
         },
-        options: this.lineChartOptions(baseFont, gridColor, textColor, 'MPa')
+        // The stored compression value is kg/cm², which is the unit the Quality screen
+        // enters and prints. This axis said MPa, which is a different unit (1 MPa is
+        // about 10.2 kg/cm²), so the same number read as a different measurement.
+        // Display only: no stored value, standard or formula is touched (IV-15).
+        options: this.lineChartOptions(baseFont, gridColor, textColor,
+          this.translation.translate('dashboard.chart.compressionUnit'))
       }));
     }
   }
