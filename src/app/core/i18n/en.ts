@@ -98,6 +98,7 @@ export const EN: TranslationCatalog = {
   'reports.col.actual': 'Run time',
   'reports.col.efficiency': 'Efficiency',
   'reports.note.missingQuantity': 'Some quantities were never recorded and are excluded from the totals.',
+  'reports.note.missingCost': 'Some older records carry no material breakdown and no stored total, so their cost is not included.',
   'reports.note.missingPrice': 'Some materials have no unit cost configured, so their cost is not included.',
   'reports.note.missingStandard': 'Some samples have no compression standard configured and are not judged.',
   'reports.state.loading': 'Loading the report…',

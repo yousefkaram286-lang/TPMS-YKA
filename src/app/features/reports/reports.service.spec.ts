@@ -72,13 +72,65 @@ describe('buildReport', () => {
     expect(result.missing).toContain('reports.note.missingPrice');
   });
 
-  it('multiplies recorded quantity by the configured unit cost', () => {
+  it('does not price a record from the configured unit cost', () => {
+    // This spec used to assert quantity x master price, which is the re-pricing
+    // defect (IV-01): the master price today is not the price of that day. A record
+    // with no cost snapshot is unknown, and the report says so.
     const result = buildReport('costs', filters, source({
       materials: [materialRecord({})],
       costs: [{ id: 'c', materialId: 'mat1', unitCost: 5, unit: 'kg' } as never],
     }));
-    expect(result.rows[0].cells['cost']).toBe(120);
-    expect(result.kpis[0].value).toBe('120');
+    expect(result.rows[0].cells['cost']).toBe('reports.note.missingPrice');
+    expect(result.kpis[0].value).toBe('0');
+    expect(result.missing).toContain('reports.note.missingPrice');
+  });
+
+
+  it("costs a record from its own snapshot, not from today's unit price", () => {
+    const record = materialRecord({});
+    record.materials[0].actualQuantity = 100;
+    record.materials[0].unitCost = 2;
+    record.materials[0].totalCost = 200;
+    const result = buildReport('costs', filters, source({
+      materials: [record],
+      // A price that changed after the record was saved.
+      costs: [{ id: 'c', materialId: 'mat1', unitCost: 9, unit: 'kg' } as never],
+    }));
+    expect(result.kpis[0].value).toBe('200');
+    expect(result.rows[0].cells['cost']).toBe(200);
+    expect(result.missing).not.toContain('reports.note.missingPrice');
+  });
+
+  it('treats a record with no cost snapshot as unknown, never as zero and never re-priced', () => {
+    const record = materialRecord({});
+    record.materials[0].actualQuantity = 100;
+    record.materials[0].unitCost = 0;
+    record.materials[0].totalCost = null;
+    const result = buildReport('costs', filters, source({
+      materials: [record],
+      costs: [{ id: 'c', materialId: 'mat1', unitCost: 9, unit: 'kg' } as never],
+    }));
+    expect(result.kpis[0].value).toBe('0');
+    expect(result.rows[0].cells['cost']).toBe('reports.note.missingPrice');
+    expect(result.missing).toContain('reports.note.missingPrice');
+  });
+
+  it('keeps a genuine zero cost as zero, not as unknown', () => {
+    const record = materialRecord({});
+    record.materials[0].actualQuantity = 100;
+    record.materials[0].unitCost = 0;
+    record.materials[0].totalCost = 0;
+    const result = buildReport('costs', filters, source({ materials: [record] }));
+    expect(result.rows[0].cells['cost']).toBe(0);
+    expect(result.missing).not.toContain('reports.note.missingPrice');
+  });
+
+  it('uses a legacy record total when it has no item breakdown, and says so when it has neither', () => {
+    const legacy = materialRecord({ id: 'legacy', materials: [], totalCost: 500 } as never);
+    const empty = materialRecord({ id: 'empty', materials: [], totalCost: 0 } as never);
+    const result = buildReport('costs', filters, source({ materials: [legacy, empty] }));
+    expect(result.kpis[0].value).toBe('500');
+    expect(result.missing).toContain('reports.note.missingCost');
   });
 
   it('judges quality samples only where a standard exists', () => {

@@ -17,6 +17,7 @@ import { LineService } from '../../core/services/line.service';
 import { ProductService } from '../../core/services/product.service';
 import { UnitCostService } from '../../core/services/unit-cost.service';
 import { EfficiencyUtil } from '../../core/utils/efficiency.util';
+import { MaterialPresentationUtil } from '../../core/utils/material-presentation.util';
 import { Production } from '../../core/models/production.model';
 import { ProductionSession } from '../../core/models/production-session.model';
 import { MaterialRecord } from '../../core/models/material-record.model';
@@ -325,35 +326,55 @@ export function buildReport(
     }
 
     case 'costs': {
+      // The cost of a record was fixed when it was recorded: the item carries the
+      // unit price and the total of that day. Re-pricing it with today's unit cost
+      // would silently rewrite history - a record priced at 2 that now reads 9
+      // would report 900 for a stored 200 - and it is also why this report used to
+      // disagree with the Dashboard, which reads the snapshot. Demo prices are not
+      // operating prices, and a record without a snapshot is unknown, never zero.
       const rows = new Map<string, ReportRow>();
       let total = 0;
       let unpriced = 0;
-      const costByMaterial = new Map(data.costs.map((c) => [c.materialId, c.unitCost]));
+      let undetailed = 0;
       for (const record of materials) {
-        for (const item of record.materials ?? []) {
-          const price = costByMaterial.get(item.materialId);
-          const quantity = item.actualQuantity;
+        const items = record.materials ?? [];
+        if (!items.length) {
+          // Legacy record with no item breakdown: its own stored total is the only
+          // figure that belongs to that day. Never re-price it from the master.
+          if (typeof record.totalCost === 'number' && Number.isFinite(record.totalCost) && record.totalCost > 0) {
+            const row = byLabel(rows, productName(record.productId));
+            addTo(row, 'cost', record.totalCost);
+            total += record.totalCost;
+          } else {
+            undetailed += 1;
+          }
+          continue;
+        }
+        for (const item of items) {
           const row = byLabel(rows, item.materialName || item.materialId);
+          const quantity = item.actualQuantity;
           if (quantity === null || quantity === undefined) {
             row.cells['cost'] = 'reports.note.missingQuantity';
             continue;
           }
           addTo(row, 'quantity', quantity);
-          if (price === undefined) {
+          const cost = MaterialPresentationUtil.itemCost(item);
+          if (cost === null) {
             unpriced += 1;
             row.cells['cost'] = 'reports.note.missingPrice';
             continue;
           }
-          addTo(row, 'cost', quantity * price);
-          total += quantity * price;
+          addTo(row, 'cost', cost);
+          total += cost;
         }
       }
       if (unpriced > 0) missing.push('reports.note.missingPrice');
+      if (undetailed > 0) missing.push('reports.note.missingCost');
       return {
         kind,
         kpis: [
           { labelKey: 'reports.kpi.cost', value: num(total) },
-          { labelKey: 'reports.kpi.missing', value: num(unpriced) },
+          { labelKey: 'reports.kpi.missing', value: num(unpriced + undetailed) },
         ],
         columns: [
           { key: 'label', labelKey: 'reports.col.material' },
