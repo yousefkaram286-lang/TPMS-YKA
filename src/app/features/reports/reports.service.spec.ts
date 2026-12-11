@@ -86,6 +86,29 @@ describe('buildReport', () => {
   });
 
 
+
+  it('counts a legacy quality verdict that has no samples array, without re-judging it', () => {
+    const legacy = { id: 'q-legacy', date: '2026-01-05', testDate: '2026-01-05', productId: 'pr1', productName: 'Solid Block', result: 'FAIL' } as unknown as QualityTest;
+    const modern = {
+      id: 'q-modern', date: '2026-01-05', testDate: '2026-01-05', productId: 'pr1', productName: 'Solid Block',
+      samples: [{ compressionResult: 'PASS' }, { compressionResult: 'PASS' }, { compressionResult: 'PASS' }],
+    } as unknown as QualityTest;
+    const result = buildReport('quality', filters, source({ tests: [legacy, modern] }));
+    // The tests KPI counts records (the row cells count samples), so one legacy
+    // record plus one three-sample record is 2 records, 3 passes and 1 failure.
+    expect(result.kpis.find(k => k.labelKey === 'reports.kpi.tests')?.value).toBe('2');
+    expect(result.kpis.find(k => k.labelKey === 'reports.kpi.passed')?.value).toBe('3');
+    expect(result.kpis.find(k => k.labelKey === 'reports.kpi.failed')?.value).toBe('1');
+    expect(result.missing).not.toContain('reports.note.missingStandard');
+  });
+
+  it('counts an unassessed legacy record as unconfigured, not as a failure', () => {
+    const pending = { id: 'q-pending', date: '2026-01-05', testDate: '2026-01-05', productId: 'pr1', productName: 'Solid Block', result: 'PENDING' } as unknown as QualityTest;
+    const result = buildReport('quality', filters, source({ tests: [pending] }));
+    expect(result.kpis.find(k => k.labelKey === 'reports.kpi.failed')?.value).toBe('0');
+    expect(result.missing).toContain('reports.note.missingStandard');
+  });
+
   it("costs a record from its own snapshot, not from today's unit price", () => {
     const record = materialRecord({});
     record.materials[0].actualQuantity = 100;

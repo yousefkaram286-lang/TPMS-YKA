@@ -207,18 +207,36 @@ export function buildReport(
       let unconfigured = 0;
       for (const test of tests) {
         const row = byLabel(rows, test.productName || productName(test.productId));
-        for (const sample of test.samples ?? []) {
-          addTo(row, 'tests', 1);
-          if (sample.compressionResult === 'PASS') {
-            addTo(row, 'passed', 1);
-            passed += 1;
-          } else if (sample.compressionResult === 'FAIL') {
-            addTo(row, 'failed', 1);
-            failed += 1;
-          } else {
-            unconfigured += 1;
+        const samples = test.samples ?? [];
+        if (samples.length) {
+          for (const sample of samples) {
+            addTo(row, 'tests', 1);
+            if (sample.compressionResult === 'PASS') {
+              addTo(row, 'passed', 1);
+              passed += 1;
+            } else if (sample.compressionResult === 'FAIL') {
+              addTo(row, 'failed', 1);
+              failed += 1;
+            } else {
+              unconfigured += 1;
+            }
           }
+          continue;
         }
+        // Records from before three-sample entry carry no samples array. Their
+        // verdict was decided when they were recorded and is stored on the record;
+        // it is counted as it stands. It is never re-judged against today's
+        // compression standard, which would rewrite history with a different rule.
+        const legacy = test.result;
+        if (legacy === 'PASS' || legacy === 'FAIL') {
+          addTo(row, 'tests', 1);
+          addTo(row, legacy === 'PASS' ? 'passed' : 'failed', 1);
+          if (legacy === 'PASS') passed += 1; else failed += 1;
+          continue;
+        }
+        // PENDING, CONFIGURATION_REQUIRED or nothing recorded: counted, not judged.
+        addTo(row, 'tests', 1);
+        unconfigured += 1;
       }
       if (unconfigured > 0) missing.push('reports.note.missingStandard');
       const judged = passed + failed;
