@@ -1,5 +1,6 @@
 import { ApplicationConfig, APP_INITIALIZER } from '@angular/core';
 import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { LOCALE_ID } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
@@ -47,6 +48,16 @@ export const DATE_FORMATS = {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideNativeDateAdapter(),
+    /**
+     * The display pipes read the same way the pickers do: day first.
+     *
+     * Angular's default locale is en-US, so `| date:'shortDate'` rendered
+     * 12/10/26 for 10 December 2026 - which an Egyptian reader takes as 12
+     * October. Every history table showed dates that way while the input above it
+     * showed 10/12/2026. en-GB makes shortDate day-first, and the grouping and
+     * decimal separators are the same as before.
+     */
+    { provide: LOCALE_ID, useValue: 'en-GB' },
     { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
     { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },
     provideRouter(routes), 

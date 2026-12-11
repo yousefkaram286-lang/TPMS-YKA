@@ -1,4 +1,4 @@
-import { ApplicationConfig } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID } from '@angular/core';
 import { MAT_DATE_FORMATS, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
 import { DATE_FORMATS } from '../app.config';
 import { provideRouter } from '@angular/router';
@@ -26,6 +26,7 @@ export function testingAppConfig(): ApplicationConfig {
     providers: [
       provideRouter(routes), provideAnimationsAsync(),
       provideNativeDateAdapter(),
+      { provide: LOCALE_ID, useValue: 'en-GB' },
       { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
       { provide: MAT_DATE_FORMATS, useValue: DATE_FORMATS },
       { provide: AuthService, useValue: auth },
