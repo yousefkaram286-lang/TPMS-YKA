@@ -33,6 +33,7 @@ const HEADLESS = argOf('headless', 'new');
 const DEBUG_PORT = Number(argOf('debug-port', 9333));
 const PRODUCTION_ORIGIN = 'https://ncjdluhagxordnxroofg.supabase.co';
 const ADMIN = { email: 'e2e-admin@example.invalid', password: 'e2e-admin-password' };
+const USER = { email: 'e2e-user@example.invalid', password: 'e2e-user-password' };
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -249,6 +250,41 @@ const scenarios = {
     check('the dashboard offers controls', dump.buttons.length > 0, `${dump.presets} preset buttons, ${dump.selects} selects`);
   },
 
+  async tokenIdentity(cdp) {
+    // The fixture must have ONE identity path: the token issued by sign-in is the token
+    // PostgREST accepts, and a token for one account is not accepted as another. Without
+    // this the permission tests could pass while the API trusted anything.
+    const login = await fetch(`${FIXTURE}/auth/v1/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN.email, password: ADMIN.password })
+    });
+    const session = await login.json();
+    const adminToken = session.access_token;
+    check('sign-in issues a token', Boolean(adminToken));
+
+    const asAdmin = await fetch(`${FIXTURE}/rest/v1/profiles?select=*`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const profiles = await asAdmin.json();
+    check('PostgREST accepts the token sign-in issued', [200, 206].includes(asAdmin.status) && Array.isArray(profiles), `status ${asAdmin.status}`);
+
+    const user = await fetch(`${FIXTURE}/auth/v1/user`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const who = await user.json();
+    check('the auth endpoint resolves the same account', who.email === ADMIN.email, who.email);
+
+    const forged = await fetch(`${FIXTURE}/rest/v1/profiles?select=*`, { headers: { Authorization: 'Bearer not-a-token' } });
+    check('a token the fixture did not issue is rejected', forged.status === 401, `status ${forged.status}`);
+
+    const other = await fetch(`${FIXTURE}/auth/v1/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: USER.email, password: USER.password })
+    }).then(response => response.json());
+    check('each account gets its own token', other.access_token !== adminToken);
+    const asOther = await fetch(`${FIXTURE}/auth/v1/user`, { headers: { Authorization: `Bearer ${other.access_token}` } });
+    const otherWho = await asOther.json();
+    check('a token identifies its own account only', otherWho.email === USER.email && otherWho.email !== ADMIN.email, otherWho.email);
+  },
+
   async authExpired(cdp) {
     // Approved behaviour: a 401 is an expired session, so the app signs out and lands on
     // Login. No Retry, and nothing from the old session may stay on screen.
@@ -256,10 +292,16 @@ const scenarios = {
     await cdp.send('Page.navigate', { url: APP });
     await login(cdp);
     await waitFor(cdp, `!!document.querySelector('.dashboard-content')`, 25000, 'the dashboard with data');
-    const before = await evaluate(cdp, `(() => ({
-      path: location.pathname,
-      text: (document.querySelector('.dashboard-content')?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
-    }))()`);
+    const before = await evaluate(cdp, `(() => {
+      const content = document.querySelector('.dashboard-content');
+      const kpi = content?.querySelector('[class*="kpi"]');
+      return {
+        path: location.pathname,
+        text: (content?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
+        // A value only this session could be showing, used to prove it is gone afterwards.
+        marker: (kpi?.innerText ?? '').replace(/\s+/g, ' ').trim()
+      };
+    })()`);
     check('the dashboard shows data before the session expires', before.text.length > 0, before.text);
 
     await control({ fail: '401', once: false, tables: ['productions', 'production_sessions', 'material_records', 'quality_tests', 'output_releases'] });
@@ -280,7 +322,9 @@ const scenarios = {
     }))()`);
     check('no Retry is offered for an expired session', !after.retry);
     check('the Login form is what remains on screen', after.loginForm >= 2, `${after.loginForm} inputs`);
-    check('no data from the expired session is still displayed', !after.dashboard && !before.text.split(' ')[0].includes(after.bodyText.split(' ')[0]), after.bodyText);
+    const markerGone = !before.marker || !after.bodyText.includes(before.marker);
+    check('no data from the expired session is still displayed', !after.dashboard && markerGone,
+      before.marker ? `the "${before.marker}" card is gone` : 'no KPI card was captured');
     await control({ fail: 'none', delayMs: 0 });
   },
 
@@ -374,6 +418,7 @@ const main = async () => {
     if (SCENARIO === 'debug') await scenarios.debug(cdp);
     else if (SCENARIO === 'buttons') await scenarios.buttons(cdp);
     else if (SCENARIO === 'auth-expired') await scenarios.authExpired(cdp);
+    else if (SCENARIO === 'token-identity') await scenarios.tokenIdentity(cdp);
     else if (SCENARIO === 'smoke') await scenarios.smoke(cdp);
     else if (SCENARIO === '401') await scenarios.failure(cdp, '401', 'authentication');
     else if (SCENARIO === '403') await scenarios.failure(cdp, '403', 'permission');

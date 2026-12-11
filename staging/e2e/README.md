@@ -38,10 +38,20 @@ the query is therefore visible in the numbers.
 | Scenario | What it drives |
 |---|---|
 | `debug` | boots the app and prints console output, uncaught errors and the visible text. Run this first when a fixture change breaks the boot. |
+| `buttons` | dumps the controls the page offers, used when a selector stops matching. |
 | `smoke` | login as Admin, the dashboard renders from the fixture instead of an error, and it shows content. |
-| `401`, `403`, `network`, `delay` | a data read fails in that shape and the dashboard must show the message and Retry without a further click, then recover on one click. |
+| `auth-expired` | the approved 401 flow: sign-out to Login, no Retry, and no KPI card left over from the expired session. |
+| `token-identity` | one identity path: the token sign-in issued is accepted by PostgREST and by the auth endpoint, a token the fixture did not issue is rejected, and each account's token resolves to its own account. |
+| `403`, `network`, `delay` | a data read fails in that shape; the dashboard must show the message for THAT cause and a Retry, without a further click, then recover on one click. `delay` is a failure that arrives late, not a slow success. |
 | `export-filters` | the Reports screen filtered by line and product, exported, and the PDF data checked against the fixture. |
 | `paging` | history paging with a period change and an insert during the read. |
+
+### Port 4300 is not available
+
+The fixture refuses to start on 4300: that port is the application's own isolated dev
+server (`npm run start:isolated`) and the default target of `verify:egress`. Taking it
+would either lose the race or, worse, drive the dev server instead of the fixture. Use
+4500 (the default) or pass `--port`.
 
 `POST /__control` on the fixture arms a failure:
 
@@ -53,12 +63,20 @@ curl -X POST http://127.0.0.1:4500/__control -d '{"fail":"none"}'
 `fail` is `none | 401 | 403 | network | delay`; `tables` limits it to named tables;
 `delayMs` delays the read.
 
-## State
+## State (head 8df5d36)
 
-- `debug` and `smoke` pass.
-- The failure scenarios do not yet pass, and the reason is worth knowing: a **401 on a
-  data read signs the user out** (the app treats it as an expired session and lands on
-  `/login`), so the dashboard error surface is reached by 403, network and query
-  failures, not by 401. The scenarios need to fail the data tables only, after login,
-  and trigger the reload from inside the app rather than by reloading the page. That is
-  the next piece of work, and the finding itself belongs in the matrix.
+Passing, against the production build:
+
+| Scenario | Result |
+|---|---|
+| `debug` | the app boots, lands on /login, app-root filled |
+| `smoke` | 3 of 3 |
+| `auth-expired` | 5 of 5 |
+| `token-identity` | 6 of 6 |
+| `403` | 6 of 6 |
+| `network` | 6 of 6 - "The API or database connection failed." |
+| `delay` | 6 of 6 - "The API or database query failed." |
+
+Not written yet: `export-filters` and `paging` are named in the scenario list and in
+`run.mjs`'s help, but their bodies are still to be implemented - they are the two checks
+the resolution matrix lists as unverified, and they are not reported as passing.

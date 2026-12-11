@@ -438,7 +438,9 @@ describe('Dashboard failure shapes', () => {
   });
 
   it('does not turn a failed read into an empty dashboard', async () => {
-    const fixture = build(() => throwError(() => new DashboardLoadError('productions', { code: '401' })));
+    // A 403, not a 401: an expired session signs out instead of showing the surface, so
+    // 401 no longer reaches this state (see the sign-out spec below).
+    const fixture = build(() => throwError(() => new DashboardLoadError('productions', { code: '403' })));
     await settle();
     const comp = fixture.componentInstance;
     expect(comp.error).toBeTrue();

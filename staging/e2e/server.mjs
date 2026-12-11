@@ -38,6 +38,16 @@ const argOf = (name, fallback) => {
   return index === -1 ? fallback : process.argv[index + 1];
 };
 const PORT = Number(argOf('port', process.env.E2E_PORT || 4500));
+
+// 4300 belongs to the application: `npm run start:isolated` serves the isolated
+// configuration there and `verify:egress` targets it. The harness must never take it,
+// and refusing is better than a confusing "port in use" from whichever process won the
+// race - or, worse, an E2E run that quietly drove the dev server instead of the fixture.
+if (PORT === 4300) {
+  console.error('REFUSED: port 4300 is the application\'s isolated dev server (npm run start:isolated) and the default target of verify:egress.');
+  console.error('The E2E fixture serves the built app and its own API; pick another port, e.g. --port 4500.');
+  process.exit(2);
+}
 const DIST = path.resolve(root, argOf('dist', 'dist/tpms-web/browser'));
 
 // ── synthetic accounts: never real, never reused outside this fixture ─────────
