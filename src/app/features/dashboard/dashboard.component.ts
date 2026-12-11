@@ -102,11 +102,13 @@ import { PermissionService } from '../../core/permissions/permission.service';
           <div *ngIf="datePreset === 'custom'" class="custom-dates">
             <div class="date-field">
               <label>{{ translation.translate('dashboard.report.from') }}</label>
-              <input type="date" [(ngModel)]="customStart" class="date-input">
+              <input type="date" [(ngModel)]="customStart" class="date-input"
+                     [attr.aria-label]="translation.translate('dashboard.report.from')">
             </div>
             <div class="date-field">
               <label>{{ translation.translate('dashboard.report.to') }}</label>
-              <input type="date" [(ngModel)]="customEnd" class="date-input">
+              <input type="date" [(ngModel)]="customEnd" class="date-input"
+                     [attr.aria-label]="translation.translate('dashboard.report.to')">
             </div>
           </div>
         </div>
@@ -481,9 +483,11 @@ export class ReportDialogComponent {
           </button>
         </div>
         <div *ngIf="datePreset === 'custom'" class="filter-bar__custom">
-          <input type="date" [(ngModel)]="customStart" (change)="applyCustomRange()" class="date-input">
-          <span class="date-sep">→</span>
-          <input type="date" [(ngModel)]="customEnd" (change)="applyCustomRange()" class="date-input">
+          <input type="date" [(ngModel)]="customStart" (change)="applyCustomRange()" class="date-input"
+                 [attr.aria-label]="translation.translate('dashboard.filter.from')">
+          <span class="date-sep" aria-hidden="true">→</span>
+          <input type="date" [(ngModel)]="customEnd" (change)="applyCustomRange()" class="date-input"
+                 [attr.aria-label]="translation.translate('dashboard.filter.to')">
         </div>
         <span class="filter-bar__label">{{ currentRangeLabel }}</span>
       </div>
@@ -508,7 +512,7 @@ export class ReportDialogComponent {
       </div>
 
       <!-- Error State -->
-      <div *ngIf="error" class="error-state">
+      <div *ngIf="error" class="error-state" role="alert">
         <app-empty-state
           icon="error_outline"
           [title]="translation.translate('dashboard.error.title')"

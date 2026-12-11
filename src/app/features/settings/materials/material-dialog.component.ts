@@ -29,21 +29,21 @@ import { TranslationService } from '../../../core/services/translation.service';
         <form [formGroup]="materialForm" class="tpms-form dialog-form mt-2">
           <div class="form-group">
             <label>{{ translation.translate('settings.materials.dialog.name') }}</label>
-            <input type="text" formControlName="name" class="form-control" [class.is-invalid]="isInvalid('name')" [placeholder]="translation.translate('settings.materials.dialog.name.placeholder')">
-            <div class="invalid-feedback" *ngIf="isInvalid('name')">{{ translation.translate('settings.materials.dialog.name.error') }}</div>
+            <input type="text" formControlName="name" class="form-control" [class.is-invalid]="isInvalid('name')" [placeholder]="translation.translate('settings.materials.dialog.name.placeholder')" [attr.aria-label]="translation.translate('settings.materials.dialog.name')">
+            <div class="invalid-feedback" *ngIf="isInvalid('name')" role="alert">{{ translation.translate('settings.materials.dialog.name.error') }}</div>
           </div>
 
           <div class="form-group">
             <label>{{ translation.translate('settings.materials.dialog.unit') }}</label>
-            <input type="text" formControlName="unit" class="form-control" [class.is-invalid]="isInvalid('unit')" [placeholder]="translation.translate('settings.materials.dialog.unit.placeholder')">
-            <div class="invalid-feedback" *ngIf="isInvalid('unit')">{{ translation.translate('settings.materials.dialog.unit.error') }}</div>
+            <input type="text" formControlName="unit" class="form-control" [class.is-invalid]="isInvalid('unit')" [placeholder]="translation.translate('settings.materials.dialog.unit.placeholder')" [attr.aria-label]="translation.translate('settings.materials.dialog.unit')">
+            <div class="invalid-feedback" *ngIf="isInvalid('unit')" role="alert">{{ translation.translate('settings.materials.dialog.unit.error') }}</div>
             <p class="hint-text">{{ translation.translate('settings.materials.dialog.unit.hint') }}</p>
           </div>
 
           <div class="form-group">
             <label>{{ translation.translate('settings.materials.dialog.conversion') }}</label>
-            <input type="number" formControlName="conversionKgPerM3" class="form-control" [class.is-invalid]="isInvalid('conversionKgPerM3')" [placeholder]="translation.translate('settings.materials.dialog.conversion.placeholder')">
-            <div class="invalid-feedback" *ngIf="isInvalid('conversionKgPerM3')">{{ translation.translate('settings.materials.dialog.conversion.error') }}</div>
+            <input type="number" formControlName="conversionKgPerM3" class="form-control" [class.is-invalid]="isInvalid('conversionKgPerM3')" [placeholder]="translation.translate('settings.materials.dialog.conversion.placeholder')" [attr.aria-label]="translation.translate('settings.materials.dialog.conversion')">
+            <div class="invalid-feedback" *ngIf="isInvalid('conversionKgPerM3')" role="alert">{{ translation.translate('settings.materials.dialog.conversion.error') }}</div>
           </div>
 
           <div class="form-group slide-toggle-group mt-3">

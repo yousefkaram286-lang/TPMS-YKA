@@ -93,11 +93,11 @@ import { safeCall } from '../../core/utils/safe-call.util';
                   <input matInput [matDatepicker]="datePicker"
                     formControlName="releaseDate"
                     class="form-control"
-                    [class.is-invalid]="isInvalid('releaseDate')">
+                    [class.is-invalid]="isInvalid('releaseDate')" [attr.aria-label]="translation.translate('outputRelease.form.date')">
                   <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
                   <mat-datepicker #datePicker></mat-datepicker>
                 </div>
-                <div class="invalid-feedback" *ngIf="isInvalid('releaseDate')">{{ translation.translate('outputRelease.form.dateRequired') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('releaseDate')" role="alert">{{ translation.translate('outputRelease.form.dateRequired') }}</div>
                 <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
@@ -110,8 +110,8 @@ import { safeCall } from '../../core/utils/safe-call.util';
                   [class.is-invalid]="isInvalid('releasedQuantity')"
                   min="1"
                   step="1"
-                  [placeholder]="translation.translate('outputRelease.form.quantityPlaceholder')">
-                <div class="invalid-feedback" *ngIf="isInvalid('releasedQuantity')">
+                  [placeholder]="translation.translate('outputRelease.form.quantityPlaceholder')" [attr.aria-label]="translation.translate('outputRelease.form.quantity')">
+                <div class="invalid-feedback" *ngIf="isInvalid('releasedQuantity')" role="alert">
                   {{ translation.translate('outputRelease.form.quantityRequired') }}
                 </div>
               </div>
@@ -120,22 +120,22 @@ import { safeCall } from '../../core/utils/safe-call.util';
               <div class="form-group">
                 <label>{{ translation.translate('outputRelease.form.product') }}</label>
                 <select formControlName="productId" class="form-control"
-                  [class.is-invalid]="isInvalid('productId')">
+                  [class.is-invalid]="isInvalid('productId')" [attr.aria-label]="translation.translate('outputRelease.form.product')">
                   <option value="">{{ translation.translate('outputRelease.form.productPlaceholder') }}</option>
                   <option *ngFor="let p of activeProducts" [value]="p.id">{{ p.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('productId')">{{ translation.translate('outputRelease.form.productRequired') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('productId')" role="alert">{{ translation.translate('outputRelease.form.productRequired') }}</div>
               </div>
 
               <!-- Production Line — MANDATORY for manual output entries -->
               <div class="form-group">
                 <label>{{ translation.translate('outputRelease.form.line') }}</label>
                 <select formControlName="lineId" class="form-control"
-                  [class.is-invalid]="isInvalid('lineId')">
+                  [class.is-invalid]="isInvalid('lineId')" [attr.aria-label]="translation.translate('outputRelease.form.line')">
                   <option value="">{{ translation.translate('outputRelease.form.linePlaceholder') }}</option>
                   <option *ngFor="let l of activeLines" [value]="l.id">{{ l.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('lineId')">{{ translation.translate('outputRelease.form.lineRequired') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('lineId')" role="alert">{{ translation.translate('outputRelease.form.lineRequired') }}</div>
               </div>
 
               <!-- Notes — OPTIONAL -->

@@ -58,7 +58,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
                   class="form-control"
                   [class.is-invalid]="profileForm.get('displayName')?.invalid && profileForm.get('displayName')?.touched"
                 >
-                <div class="invalid-feedback" *ngIf="profileForm.get('displayName')?.invalid && profileForm.get('displayName')?.touched">
+                <div class="invalid-feedback" *ngIf="profileForm.get('displayName')?.invalid && profileForm.get('displayName')?.touched" role="alert">
                   {{ 'profile.displayRequired' | translate }}
                 </div>
               </div>
@@ -71,7 +71,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
                   class="form-control"
                   [class.is-invalid]="profileForm.get('username')?.invalid && profileForm.get('username')?.touched"
                 >
-                <div class="invalid-feedback" *ngIf="profileForm.get('username')?.invalid && profileForm.get('username')?.touched">
+                <div class="invalid-feedback" *ngIf="profileForm.get('username')?.invalid && profileForm.get('username')?.touched" role="alert">
                   {{ 'profile.usernameRequired' | translate }}
                 </div>
               </div>
@@ -104,7 +104,7 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
                 class="form-control"
                 [class.is-invalid]="passwordForm.get('currentPassword')?.invalid && passwordForm.get('currentPassword')?.touched"
               >
-              <div class="invalid-feedback" *ngIf="passwordForm.get('currentPassword')?.invalid && passwordForm.get('currentPassword')?.touched">
+              <div class="invalid-feedback" *ngIf="passwordForm.get('currentPassword')?.invalid && passwordForm.get('currentPassword')?.touched" role="alert">
                 {{ 'profile.currentRequired' | translate }}
               </div>
             </div>
@@ -119,10 +119,10 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
                   class="form-control"
                   [class.is-invalid]="passwordForm.get('newPassword')?.invalid && passwordForm.get('newPassword')?.touched"
                 >
-                <div class="invalid-feedback" *ngIf="passwordForm.get('newPassword')?.errors?.['required'] && passwordForm.get('newPassword')?.touched">
+                <div class="invalid-feedback" *ngIf="passwordForm.get('newPassword')?.errors?.['required'] && passwordForm.get('newPassword')?.touched" role="alert">
                   {{ 'profile.newRequired' | translate }}
                 </div>
-                <div class="invalid-feedback" *ngIf="passwordForm.get('newPassword')?.errors?.['minlength'] && passwordForm.get('newPassword')?.touched">
+                <div class="invalid-feedback" *ngIf="passwordForm.get('newPassword')?.errors?.['minlength'] && passwordForm.get('newPassword')?.touched" role="alert">
                   {{ 'profile.minimum' | translate }}
                 </div>
               </div>
@@ -136,10 +136,10 @@ function passwordMatchValidator(control: AbstractControl): ValidationErrors | nu
                   class="form-control"
                   [class.is-invalid]="(passwordForm.get('confirmPassword')?.invalid || passwordForm.hasError('passwordMismatch')) && passwordForm.get('confirmPassword')?.touched"
                 >
-                <div class="invalid-feedback" *ngIf="passwordForm.get('confirmPassword')?.errors?.['required'] && passwordForm.get('confirmPassword')?.touched">
+                <div class="invalid-feedback" *ngIf="passwordForm.get('confirmPassword')?.errors?.['required'] && passwordForm.get('confirmPassword')?.touched" role="alert">
                   {{ 'profile.confirmRequired' | translate }}
                 </div>
-                <div class="invalid-feedback" *ngIf="passwordForm.hasError('passwordMismatch') && passwordForm.get('confirmPassword')?.touched && !passwordForm.get('confirmPassword')?.errors?.['required']">
+                <div class="invalid-feedback" *ngIf="passwordForm.hasError('passwordMismatch') && passwordForm.get('confirmPassword')?.touched && !passwordForm.get('confirmPassword')?.errors?.['required']" role="alert">
                   {{ 'profile.mismatch' | translate }}
                 </div>
               </div>

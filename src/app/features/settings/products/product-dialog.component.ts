@@ -38,8 +38,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('name')?.invalid && productForm.get('name')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.name.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('name')?.invalid && productForm.get('name')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.name')">
+            <div class="invalid-feedback" *ngIf="productForm.get('name')?.invalid && productForm.get('name')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.name.error') }}
             </div>
           </div>
@@ -50,7 +50,7 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               id="type"
               formControlName="type"
               class="form-control"
-            >
+             [attr.aria-label]="translation.translate('settings.products.dialog.type')">
               <option value="">{{ translation.translate('settings.products.dialog.type.placeholder') }}</option>
               <option value="BLOCK">{{ translation.translate('settings.products.dialog.type.block') }}</option>
               <option value="SOLID">{{ translation.translate('settings.products.dialog.type.solid') }}</option>
@@ -65,7 +65,7 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="nameAr"
               class="form-control"
               [placeholder]="translation.translate('settings.products.dialog.nameAr.placeholder')"
-            >
+             [attr.aria-label]="translation.translate('settings.products.dialog.nameAr')">
           </div>
 
           <div class="form-group">
@@ -76,7 +76,7 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="dimensions"
               class="form-control"
               [placeholder]="translation.translate('settings.products.dialog.dimensions.placeholder')"
-            >
+             [attr.aria-label]="translation.translate('settings.products.dialog.dimensions')">
           </div>
 
           <div class="form-group">
@@ -87,7 +87,7 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="densityKgPerM3"
               class="form-control"
               [placeholder]="translation.translate('settings.products.dialog.density.placeholder')"
-            >
+             [attr.aria-label]="translation.translate('settings.products.dialog.density')">
           </div>
 
           <div class="form-group">
@@ -99,8 +99,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('piecesPerPress')?.invalid && productForm.get('piecesPerPress')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.piecesPerPress.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('piecesPerPress')?.invalid && productForm.get('piecesPerPress')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.piecesPerPress')">
+            <div class="invalid-feedback" *ngIf="productForm.get('piecesPerPress')?.invalid && productForm.get('piecesPerPress')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.piecesPerPress.error') }}
             </div>
           </div>
@@ -114,8 +114,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('productArea')?.invalid && productForm.get('productArea')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.productArea.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('productArea')?.invalid && productForm.get('productArea')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.productArea')">
+            <div class="invalid-feedback" *ngIf="productForm.get('productArea')?.invalid && productForm.get('productArea')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.productArea.error') }}
             </div>
           </div>
@@ -129,8 +129,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('standardStrength')?.invalid && productForm.get('standardStrength')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.standardStrength.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('standardStrength')?.invalid && productForm.get('standardStrength')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.standardStrength')">
+            <div class="invalid-feedback" *ngIf="productForm.get('standardStrength')?.invalid && productForm.get('standardStrength')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.standardStrength.error') }}
             </div>
           </div>
@@ -144,8 +144,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('standardHeight')?.invalid && productForm.get('standardHeight')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.standardHeight.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('standardHeight')?.invalid && productForm.get('standardHeight')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.standardHeight')">
+            <div class="invalid-feedback" *ngIf="productForm.get('standardHeight')?.invalid && productForm.get('standardHeight')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.standardHeight.error') }}
             </div>
           </div>
@@ -159,8 +159,8 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               class="form-control"
               [class.is-invalid]="productForm.get('standardWeight')?.invalid && productForm.get('standardWeight')?.touched"
               [placeholder]="translation.translate('settings.products.dialog.standardWeight.placeholder')"
-            >
-            <div class="invalid-feedback" *ngIf="productForm.get('standardWeight')?.invalid && productForm.get('standardWeight')?.touched">
+             [attr.aria-label]="translation.translate('settings.products.dialog.standardWeight')">
+            <div class="invalid-feedback" *ngIf="productForm.get('standardWeight')?.invalid && productForm.get('standardWeight')?.touched" role="alert">
               {{ translation.translate('settings.products.dialog.standardWeight.error') }}
             </div>
           </div>

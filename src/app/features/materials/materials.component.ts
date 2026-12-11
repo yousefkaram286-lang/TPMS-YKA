@@ -95,46 +95,46 @@ const CANONICAL_MATERIALS: { name: string; unit: string }[] = [
               <div class="form-group">
                 <label>{{ translation.translate('materials.form.date') }} *</label>
                 <div class="date-input-wrapper">
-                  <input matInput [matDatepicker]="picker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')">
+                  <input matInput [matDatepicker]="picker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')" [attr.aria-label]="translation.translate('materials.form.date')">
                   <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
                   <mat-datepicker #picker></mat-datepicker>
                 </div>
-                <div class="invalid-feedback" *ngIf="isInvalid('date')">{{ translation.translate('materials.form.date.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('date')" role="alert">{{ translation.translate('materials.form.date.required') }}</div>
                 <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('materials.form.line') }} *</label>
-                <select formControlName="lineId" class="form-control" [class.is-invalid]="isInvalid('lineId')">
+                <select formControlName="lineId" class="form-control" [class.is-invalid]="isInvalid('lineId')" [attr.aria-label]="translation.translate('materials.form.line')">
                   <option value="" disabled>{{ translation.translate('materials.form.line.placeholder') }}</option>
                   <option *ngFor="let line of activeLines" [value]="line.id">{{ line.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('lineId')">{{ translation.translate('materials.form.line.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('lineId')" role="alert">{{ translation.translate('materials.form.line.required') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('materials.form.product.reference') }}</label>
-                <select formControlName="productId" class="form-control" (change)="onProductChange()">
+                <select formControlName="productId" class="form-control" (change)="onProductChange()" [attr.aria-label]="translation.translate('materials.form.product.reference')">
                   <option value="">{{ translation.translate('materials.form.product.none') }}</option>
                   <option *ngFor="let product of activeProducts" [value]="product.id">{{ product.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('productId')">{{ translation.translate('materials.form.product.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('productId')" role="alert">{{ translation.translate('materials.form.product.required') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('materials.form.mixCount') }}</label>
-                <input type="number" formControlName="mixCount" class="form-control" (input)="onMixCountChange()" [class.is-invalid]="isInvalid('mixCount')" min="1">
-                <div class="invalid-feedback" *ngIf="isInvalid('mixCount')">{{ translation.translate('materials.form.mixCount.required') }}</div>
+                <input type="number" formControlName="mixCount" class="form-control" (input)="onMixCountChange()" [class.is-invalid]="isInvalid('mixCount')" min="1" [attr.aria-label]="translation.translate('materials.form.mixCount')">
+                <div class="invalid-feedback" *ngIf="isInvalid('mixCount')" role="alert">{{ translation.translate('materials.form.mixCount.required') }}</div>
               </div>
             </div>
 
             <!-- Warnings -->
-            <div class="warning-alert mt-2" *ngIf="recipeInfo">
+            <div class="warning-alert mt-2" *ngIf="recipeInfo" role="alert">
               <mat-icon>info</mat-icon>
               <span>{{ translation.translate('materials.warning.noRecipe') }}</span>
             </div>
 
-            <div class="warning-alert mt-2" *ngIf="costWarnings.length > 0">
+            <div class="warning-alert mt-2" *ngIf="costWarnings.length  role="alert"> 0">
               <mat-icon>warning</mat-icon>
               <span>{{ costWarnings.join(' · ') }} {{ translation.translate('materials.warning.costDeferred') }}</span>
             </div>

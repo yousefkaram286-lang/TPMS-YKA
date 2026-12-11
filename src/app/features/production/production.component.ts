@@ -75,17 +75,17 @@ import { safeCall } from '../../core/utils/safe-call.util';
               <div class="form-group">
                 <label>{{ translation.translate('production.form.date') }} *</label>
                 <div class="date-input-wrapper">
-                  <input matInput [matDatepicker]="picker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')">
+                  <input matInput [matDatepicker]="picker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')" [attr.aria-label]="translation.translate('production.form.date')">
                   <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
                   <mat-datepicker #picker></mat-datepicker>
                 </div>
-                <div class="invalid-feedback" *ngIf="isInvalid('date')">{{ translation.translate('production.form.date.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('date')" role="alert">{{ translation.translate('production.form.date.required') }}</div>
                 <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('production.form.shift') }}</label>
-                <select formControlName="shiftId" class="form-control" [class.is-invalid]="isInvalid('shiftId')">
+                <select formControlName="shiftId" class="form-control" [class.is-invalid]="isInvalid('shiftId')" [attr.aria-label]="translation.translate('production.form.shift')">
                   <option value="" disabled>{{ translation.translate('production.form.shift.placeholder') }}</option>
                   <option *ngFor="let shift of activeShifts" [value]="shift.id">{{ shift.name }}</option>
                 </select>
@@ -93,16 +93,16 @@ import { safeCall } from '../../core/utils/safe-call.util';
 
               <div class="form-group">
                 <label>{{ translation.translate('production.form.line') }} *</label>
-                <select formControlName="lineId" class="form-control" (change)="onLineChange()" [class.is-invalid]="isInvalid('lineId')">
+                <select formControlName="lineId" class="form-control" (change)="onLineChange()" [class.is-invalid]="isInvalid('lineId')" [attr.aria-label]="translation.translate('production.form.line')">
                   <option value="" disabled>{{ translation.translate('production.form.line.placeholder') }}</option>
                   <option *ngFor="let line of activeLines" [value]="line.id">{{ line.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('lineId')">{{ translation.translate('production.form.line.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('lineId')" role="alert">{{ translation.translate('production.form.line.required') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('production.form.supervisor') }}</label>
-                <input type="text" formControlName="supervisor" class="form-control" [class.is-invalid]="isInvalid('supervisor')" [placeholder]="translation.translate('production.form.supervisor.placeholder')">
+                <input type="text" formControlName="supervisor" class="form-control" [class.is-invalid]="isInvalid('supervisor')" [placeholder]="translation.translate('production.form.supervisor.placeholder')" [attr.aria-label]="translation.translate('production.form.supervisor')">
               </div>
             </div>
 
@@ -135,7 +135,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
                 <div class="col-pieces form-group mb-0">
                   <label class="field-label">{{ translation.translate('production.form.piecesPerPress') }}</label>
                   <input type="number" formControlName="piecesPerPress" class="form-control readonly-input" readonly tabindex="-1">
-                  <div class="invalid-feedback" *ngIf="item.get('piecesPerPress')?.hasError('noConfig')" style="display: block;">
+                  <div class="invalid-feedback" *ngIf="item.get('piecesPerPress')?.hasError('noConfig')" style="display: block;" role="alert">
                     {{ translation.translate('production.form.piecesPerPress.notConfigured') }}
                   </div>
                 </div>
@@ -243,7 +243,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
                    <input type="text" formControlName="reason" class="form-control"
                           [class.is-invalid]="isDowntimeReasonMissing(ev)"
                           [placeholder]="translation.translate('production.form.reasonPlaceholder')">
-                   <div class="invalid-feedback" *ngIf="isDowntimeReasonMissing(ev)">{{ translation.translate('production.form.downtimeReasonRequired') }}</div>
+                   <div class="invalid-feedback" *ngIf="isDowntimeReasonMissing(ev)" role="alert">{{ translation.translate('production.form.downtimeReasonRequired') }}</div>
                 </div>
                 <div class="col-dte-notes form-group mb-0">
                    <input type="text" formControlName="notes" class="form-control" [placeholder]="translation.translate('production.form.notesPlaceholder')">
@@ -302,7 +302,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
                </div>
             </div>
 
-            <div *ngIf="saveError" class="save-error">
+            <div *ngIf="saveError" class="save-error" role="alert">
               <mat-icon>error_outline</mat-icon>
               <span>{{ saveError }}</span>
             </div>

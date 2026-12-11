@@ -82,3 +82,22 @@ describe('pdf-locale.util', () => {
     expect(localizePdfText('3,250 kg', 'en')).toBe('3,250 kg');
   });
 });
+
+describe('Arabic thousands separator', () => {
+  it('groups Arabic-Indic digits with U+066C, never with a Latin comma and never ungrouped', () => {
+    const out = localizePdfText('3250', 'ar');
+    expect(out).toBe('٣٬٢٥٠');
+    expect([...out].map(ch => ch.codePointAt(0))).toEqual([0x0663, 0x066C, 0x0662, 0x0665, 0x0660]);
+    expect(out.includes(',')).toBeFalse();
+  });
+
+  it('groups a five-digit cost the same way in a table cell', () => {
+    expect(localizePdfText('1625', 'ar')).toBe('١٬٦٢٥');
+    expect(localizePdfText('2025', 'ar')).toBe('٢٬٠٢٥');
+  });
+
+  it('keeps the Arabic decimal separator for a fraction and the percent sign', () => {
+    expect(localizePdfText('282226.5', 'ar')).toBe('٢٨٢٬٢٢٦٫٥');
+    expect(localizePdfText('1047.50%', 'ar')).toBe('١٬٠٤٧٫٥٠٪');
+  });
+});

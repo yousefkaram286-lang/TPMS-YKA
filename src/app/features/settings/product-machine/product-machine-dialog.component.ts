@@ -43,11 +43,11 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="productId"
               class="form-control"
               [class.is-invalid]="configForm.get('productId')?.invalid && configForm.get('productId')?.touched"
-            >
+             [attr.aria-label]="translation.translate('settings.productionConfig.dialog.product')">
               <option value="" disabled>{{ translation.translate('settings.productionConfig.dialog.product.placeholder') }}</option>
               <option *ngFor="let p of products" [value]="p.id">{{ p.name }}</option>
             </select>
-            <div class="invalid-feedback" *ngIf="configForm.get('productId')?.invalid && configForm.get('productId')?.touched">
+            <div class="invalid-feedback" *ngIf="configForm.get('productId')?.invalid && configForm.get('productId')?.touched" role="alert">
               {{ translation.translate('settings.productionConfig.dialog.product.error') }}
             </div>
           </div>
@@ -59,11 +59,11 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="machineId"
               class="form-control"
               [class.is-invalid]="configForm.get('machineId')?.invalid && configForm.get('machineId')?.touched"
-            >
+             [attr.aria-label]="translation.translate('settings.productionConfig.dialog.machine')">
               <option value="" disabled>{{ translation.translate('settings.productionConfig.dialog.machine.placeholder') }}</option>
               <option *ngFor="let m of machines" [value]="m.id">{{ m.name }}</option>
             </select>
-            <div class="invalid-feedback" *ngIf="configForm.get('machineId')?.invalid && configForm.get('machineId')?.touched">
+            <div class="invalid-feedback" *ngIf="configForm.get('machineId')?.invalid && configForm.get('machineId')?.touched" role="alert">
               {{ translation.translate('settings.productionConfig.dialog.machine.error') }}
             </div>
           </div>
@@ -76,17 +76,17 @@ import { safeCall } from '../../../core/utils/safe-call.util';
               formControlName="piecesPerPress"
               class="form-control"
               [class.is-invalid]="configForm.get('piecesPerPress')?.invalid && configForm.get('piecesPerPress')?.touched"
-            >
-            <div class="invalid-feedback" *ngIf="configForm.get('piecesPerPress')?.invalid && configForm.get('piecesPerPress')?.touched">
+             [attr.aria-label]="translation.translate('settings.productionConfig.dialog.piecesPerPress')">
+            <div class="invalid-feedback" *ngIf="configForm.get('piecesPerPress')?.invalid && configForm.get('piecesPerPress')?.touched" role="alert">
               {{ translation.translate('settings.productionConfig.dialog.piecesPerPress.error') }}
             </div>
           </div>
 
-          <div class="invalid-feedback" style="display: block" *ngIf="duplicateError">
+          <div class="invalid-feedback" style="display: block" *ngIf="duplicateError" role="alert">
             {{ translation.translate('settings.productionConfig.dialog.duplicateError') }}
           </div>
 
-          <div class="invalid-feedback" style="display: block" *ngIf="errorMessage">
+          <div class="invalid-feedback" style="display: block" *ngIf="errorMessage" role="alert">
             {{ errorMessage }}
           </div>
         </form>

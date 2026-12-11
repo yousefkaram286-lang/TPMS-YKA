@@ -394,18 +394,18 @@ export class ShiftsComponent implements OnInit {
         <form [formGroup]="shiftForm" class="dialog-form">
           <div class="form-group">
             <label>{{ translation.translate('settings.shifts.dialog.name') }}</label>
-            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.shifts.dialog.name.placeholder')">
+            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.shifts.dialog.name.placeholder')" [attr.aria-label]="translation.translate('settings.shifts.dialog.name')">
             <div class="error" *ngIf="isInvalid('name')">{{ translation.translate('settings.shifts.dialog.name.error') }}</div>
           </div>
           <div class="form-row">
             <div class="form-group">
               <label>{{ translation.translate('settings.shifts.dialog.startTime') }}</label>
-              <input type="time" formControlName="startTime" class="form-control">
+              <input type="time" formControlName="startTime" class="form-control" [attr.aria-label]="translation.translate('settings.shifts.dialog.startTime')">
               <div class="error" *ngIf="isInvalid('startTime')">{{ translation.translate('settings.shifts.dialog.startTime.error') }}</div>
             </div>
             <div class="form-group">
               <label>{{ translation.translate('settings.shifts.dialog.endTime') }}</label>
-              <input type="time" formControlName="endTime" class="form-control">
+              <input type="time" formControlName="endTime" class="form-control" [attr.aria-label]="translation.translate('settings.shifts.dialog.endTime')">
               <div class="error" *ngIf="isInvalid('endTime')">{{ translation.translate('settings.shifts.dialog.endTime.error') }}</div>
             </div>
           </div>

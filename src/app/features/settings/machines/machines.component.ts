@@ -423,12 +423,12 @@ export class MachinesComponent implements OnInit {
         <form [formGroup]="machineForm" class="dialog-form">
           <div class="form-group">
             <label>{{ translation.translate('settings.machines.dialog.name') }}</label>
-            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.machines.dialog.name.placeholder')">
+            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.machines.dialog.name.placeholder')" [attr.aria-label]="translation.translate('settings.machines.dialog.name')">
             <div class="error" *ngIf="isInvalid('name')">{{ translation.translate('settings.machines.dialog.name.error') }}</div>
           </div>
           <div class="form-group">
             <label>{{ translation.translate('settings.machines.dialog.line') }}</label>
-            <select formControlName="lineId" class="form-control">
+            <select formControlName="lineId" class="form-control" [attr.aria-label]="translation.translate('settings.machines.dialog.line')">
               <option value="">{{ translation.translate('settings.machines.dialog.line.placeholder') }}</option>
               <option *ngFor="let line of data?.lines" [value]="line.id">{{ line.name }}</option>
             </select>

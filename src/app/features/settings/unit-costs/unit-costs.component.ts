@@ -378,23 +378,23 @@ export class UnitCostsComponent implements OnInit {
         <form [formGroup]="unitCostForm" class="dialog-form tpms-form mt-2">
           <div class="form-group">
             <label>{{ translation.translate('settings.unitCosts.dialog.material') }}</label>
-            <select formControlName="materialId" class="form-control" [class.is-invalid]="isInvalid('materialId')" (change)="onMaterialChange()">
+            <select formControlName="materialId" class="form-control" [class.is-invalid]="isInvalid('materialId')" (change)="onMaterialChange()" [attr.aria-label]="translation.translate('settings.unitCosts.dialog.material')">
               <option value="">{{ translation.translate('settings.unitCosts.dialog.material.placeholder') }}</option>
               <option *ngFor="let m of data?.materials" [value]="m.id">{{ m.name }}</option>
             </select>
-            <div class="invalid-feedback" *ngIf="isInvalid('materialId')">{{ translation.translate('settings.unitCosts.dialog.material.error') }}</div>
-            <div class="invalid-feedback" *ngIf="unitCostForm.hasError('duplicateMaterial')">{{ translation.translate('settings.unitCosts.dialog.material.duplicate') }}</div>
+            <div class="invalid-feedback" *ngIf="isInvalid('materialId')" role="alert">{{ translation.translate('settings.unitCosts.dialog.material.error') }}</div>
+            <div class="invalid-feedback" *ngIf="unitCostForm.hasError('duplicateMaterial')" role="alert">{{ translation.translate('settings.unitCosts.dialog.material.duplicate') }}</div>
           </div>
           <div class="form-row">
             <div class="form-group">
               <label>{{ translation.translate('settings.unitCosts.dialog.unitCost') }}</label>
-              <input type="number" formControlName="unitCost" class="form-control" min="0.01" step="0.01" [class.is-invalid]="isInvalid('unitCost')">
-              <div class="invalid-feedback" *ngIf="isInvalid('unitCost')">{{ translation.translate('settings.unitCosts.dialog.unitCost.error') }}</div>
+              <input type="number" formControlName="unitCost" class="form-control" min="0.01" step="0.01" [class.is-invalid]="isInvalid('unitCost')" [attr.aria-label]="translation.translate('settings.unitCosts.dialog.unitCost')">
+              <div class="invalid-feedback" *ngIf="isInvalid('unitCost')" role="alert">{{ translation.translate('settings.unitCosts.dialog.unitCost.error') }}</div>
             </div>
             <div class="form-group">
               <label>{{ translation.translate('settings.unitCosts.dialog.unit') }}</label>
-              <input type="text" formControlName="unit" class="form-control" [placeholder]="translation.translate('settings.unitCosts.dialog.unit.placeholder')" [class.is-invalid]="isInvalid('unit')">
-              <div class="invalid-feedback" *ngIf="isInvalid('unit')">{{ translation.translate('settings.unitCosts.dialog.unit.error') }}</div>
+              <input type="text" formControlName="unit" class="form-control" [placeholder]="translation.translate('settings.unitCosts.dialog.unit.placeholder')" [class.is-invalid]="isInvalid('unit')" [attr.aria-label]="translation.translate('settings.unitCosts.dialog.unit')">
+              <div class="invalid-feedback" *ngIf="isInvalid('unit')" role="alert">{{ translation.translate('settings.unitCosts.dialog.unit.error') }}</div>
             </div>
           </div>
         </form>

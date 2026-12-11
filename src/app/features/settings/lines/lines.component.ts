@@ -388,7 +388,7 @@ export class LinesComponent implements OnInit {
         <form [formGroup]="lineForm" class="dialog-form">
           <div class="form-group">
             <label>{{ translation.translate('settings.lines.dialog.name') }}</label>
-            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.lines.dialog.name.placeholder')">
+            <input type="text" formControlName="name" class="form-control" [placeholder]="translation.translate('settings.lines.dialog.name.placeholder')" [attr.aria-label]="translation.translate('settings.lines.dialog.name')">
             <div class="error" *ngIf="isInvalid('name')">{{ translation.translate('settings.lines.dialog.name.error') }}</div>
           </div>
           <div class="form-group">

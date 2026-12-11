@@ -406,12 +406,12 @@ export class RecipesComponent implements OnInit {
         <form [formGroup]="recipeForm" class="dialog-form tpms-form mt-2">
           <div class="form-group">
             <label>{{ translation.translate('settings.recipes.dialog.product') }}</label>
-            <select formControlName="productId" class="form-control" [class.is-invalid]="isInvalid('productId')">
+            <select formControlName="productId" class="form-control" [class.is-invalid]="isInvalid('productId')" [attr.aria-label]="translation.translate('settings.recipes.dialog.product')">
               <option value="">{{ translation.translate('settings.recipes.dialog.product.placeholder') }}</option>
               <option *ngFor="let product of data?.products" [value]="product.id">{{ product.name }}</option>
             </select>
-            <div class="invalid-feedback" *ngIf="isInvalid('productId')">{{ translation.translate('settings.recipes.dialog.product.error') }}</div>
-            <div class="invalid-feedback" *ngIf="recipeForm.hasError('duplicateProduct')">{{ translation.translate('settings.recipes.dialog.product.duplicate') }}</div>
+            <div class="invalid-feedback" *ngIf="isInvalid('productId')" role="alert">{{ translation.translate('settings.recipes.dialog.product.error') }}</div>
+            <div class="invalid-feedback" *ngIf="recipeForm.hasError('duplicateProduct')" role="alert">{{ translation.translate('settings.recipes.dialog.product.duplicate') }}</div>
           </div>
 
           <hr class="divider">
@@ -428,7 +428,7 @@ export class RecipesComponent implements OnInit {
 
               <div class="form-group flex-2">
                 <label *ngIf="i === 0">{{ translation.translate('settings.recipes.dialog.material') }}</label>
-                <select formControlName="materialId" class="form-control" [class.is-invalid]="item.get('materialId')?.invalid && item.get('materialId')?.touched">
+                <select formControlName="materialId" class="form-control" [class.is-invalid]="item.get('materialId')?.invalid && item.get('materialId')?.touched" [attr.aria-label]="translation.translate('settings.recipes.dialog.material')">
                   <option value="">{{ translation.translate('settings.recipes.dialog.material.placeholder') }}</option>
                   <option *ngFor="let m of activeMaterials" [value]="m.id" [disabled]="isMaterialSelected(m.id, i)">
                     {{ m.name }}
@@ -439,7 +439,7 @@ export class RecipesComponent implements OnInit {
               <div class="form-group flex-1">
                 <label *ngIf="i === 0">{{ translation.translate('settings.recipes.dialog.quantity') }}</label>
                 <div class="input-with-unit">
-                  <input type="number" formControlName="quantity" class="form-control" min="0.1" step="0.1" [class.is-invalid]="item.get('quantity')?.invalid && item.get('quantity')?.touched">
+                  <input type="number" formControlName="quantity" class="form-control" min="0.1" step="0.1" [class.is-invalid]="item.get('quantity')?.invalid && item.get('quantity')?.touched" [attr.aria-label]="translation.translate('settings.recipes.dialog.quantity')">
                   <span class="unit-label">{{ getMaterialUnit($safeNavigationMigration(item.get('materialId')?.value)) }}</span>
                 </div>
               </div>
@@ -455,7 +455,7 @@ export class RecipesComponent implements OnInit {
             <div class="empty-materials" *ngIf="items.length === 0">
               {{ translation.translate('settings.recipes.dialog.empty') }}
             </div>
-            <div class="invalid-feedback mt-2" *ngIf="recipeForm.hasError('noMaterials')">{{ translation.translate('settings.recipes.dialog.materialsRequired') }}</div>
+            <div class="invalid-feedback mt-2" *ngIf="recipeForm.hasError('noMaterials')" role="alert">{{ translation.translate('settings.recipes.dialog.materialsRequired') }}</div>
           </div>
         </form>
       </mat-dialog-content>

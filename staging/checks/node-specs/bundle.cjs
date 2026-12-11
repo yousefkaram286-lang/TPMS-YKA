@@ -23725,6 +23725,15 @@ describe("day-first parsing", () => {
     expect(date.getMonth()).toBe(0);
   });
 });
+describe("the datepicker adapter", () => {
+  it("accepts what the parser accepts and rejects what it rejects", () => {
+    expect(isValidDayFirst("09/12/2026")).toBeTrue();
+    expect(isValidDayFirst("2026-12-09")).toBeTrue();
+    expect(isValidDayFirst("12/09/2026")).toBeTrue();
+    expect(isValidDayFirst("31/02/2026")).toBeFalse();
+    expect(isValidDayFirst("09/12")).toBeFalse();
+  });
+});
 
 // staging/checks/node-specs/core-testing-stub.mjs
 var TestBed = {
@@ -34451,5 +34460,160 @@ describe("report cell text", () => {
   });
   it("keeps a genuine zero as a zero", () => {
     expect(reportCellText(0, translate, formatNumber)).toBe("0.00");
+  });
+});
+
+// src/app/core/utils/pdf-locale.util.ts
+var NBSP = "\xA0";
+var EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var AR_MONTHS = ["\u064A\u0646\u0627\u064A\u0631", "\u0641\u0628\u0631\u0627\u064A\u0631", "\u0645\u0627\u0631\u0633", "\u0623\u0628\u0631\u064A\u0644", "\u0645\u0627\u064A\u0648", "\u064A\u0648\u0646\u064A\u0648", "\u064A\u0648\u0644\u064A\u0648", "\u0623\u063A\u0633\u0637\u0633", "\u0633\u0628\u062A\u0645\u0628\u0631", "\u0623\u0643\u062A\u0648\u0628\u0631", "\u0646\u0648\u0641\u0645\u0628\u0631", "\u062F\u064A\u0633\u0645\u0628\u0631"];
+var AR_DIGITS = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669";
+var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+var ARABIC_LETTER = /[\u0600-\u06FF]/;
+var NUMERIC_ONLY = /^[\d\s.,%:×x/–—+-]*\d[\d\s.,%:×x/–—+-]*$/;
+var NUMBER_UNIT = /^(-?[\d.,]*\d)(\s?)(kg|m³|m3|L|min|hrs|hr|h|m)$/;
+function toArabicDigits(text) {
+  return text.replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
+}
+function groupDigits(text, lang) {
+  const match = /^(-?)(\d+)(\.\d+)?(%?)$/.exec(text.trim());
+  if (!match) return text;
+  const [, sign, whole, fraction = "", percent = ""] = match;
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === "ar" ? "\u066C" : ",");
+  const decimal = fraction ? (lang === "ar" ? "\u066B" : ".") + fraction.slice(1) : "";
+  return sign + grouped + decimal + (percent ? lang === "ar" ? "\u066A" : "%" : "");
+}
+function arabicNumber(text) {
+  return toArabicDigits(text).replace(/,/g, "\u066C").replace(/\./g, "\u066B").replace(/%/g, "\u066A");
+}
+function formatPdfDate(iso, lang, joiner = NBSP) {
+  const match = ISO_DATE.exec(iso ?? "");
+  if (!match) return iso ?? "";
+  const [, year, month, day] = match;
+  const monthIndex = Number(month) - 1;
+  if (monthIndex < 0 || monthIndex > 11) return iso;
+  const dayNumber = String(Number(day));
+  return lang === "ar" ? [arabicNumber(dayNumber), AR_MONTHS[monthIndex], arabicNumber(year)].join(joiner) : [dayNumber, EN_MONTHS[monthIndex], year].join(joiner);
+}
+function formatPdfDuration(value, unit, lang) {
+  const text = groupDigits(String(Number.isInteger(value) ? value : Number(value.toFixed(2))), lang);
+  if (lang === "ar") return toArabicDigits(text) + NBSP + (unit === "min" ? "\u062F\u0642\u064A\u0642\u0629" : "\u0633\u0627\u0639\u0629");
+  return text + NBSP + unit;
+}
+var AR_UNITS = { kg: "\u0643\u062C\u0645", "m\xB3": "\u0645\xB3", m3: "\u0645\xB3", L: "\u0644\u062A\u0631", min: "\u062F\u0642\u064A\u0642\u0629", h: "\u0633\u0627\u0639\u0629", hr: "\u0633\u0627\u0639\u0629", hrs: "\u0633\u0627\u0639\u0629", m: "\u062F\u0642\u064A\u0642\u0629" };
+var EN_UNITS = { m3: "m\xB3", hr: "h", hrs: "h" };
+function localizePdfText(text, lang) {
+  if (typeof text !== "string" || text === "") return text;
+  const trimmed = text.trim();
+  if (ISO_DATE.test(trimmed)) {
+    if (lang === "en") return formatPdfDate(trimmed, lang, " ");
+    const [year, month, day] = trimmed.split("-");
+    return toArabicDigits(`${day}/${month}/${year}`);
+  }
+  if (lang === "en") {
+    const unit2 = NUMBER_UNIT.exec(trimmed);
+    if (unit2) {
+      const value = groupDigits(unit2[1], "en");
+      return value + (unit2[2] || " ") + (EN_UNITS[unit2[3]] ?? unit2[3]);
+    }
+    return NUMERIC_ONLY.test(trimmed) ? groupDigits(trimmed, "en") : text;
+  }
+  if (ARABIC_LETTER.test(text)) {
+    return text.replace(/(?<![A-Za-z0-9-])\d[\d.,]*\d(?![A-Za-z])|(?<![A-Za-z0-9-])\d(?![A-Za-z0-9])/g, (token) => arabicNumber(token));
+  }
+  const groupedOnly = NUMERIC_ONLY.test(trimmed) ? groupDigits(trimmed, "ar") : null;
+  const unit = NUMBER_UNIT.exec(trimmed);
+  if (unit) return arabicNumber(groupDigits(unit[1], "ar")) + NBSP + (AR_UNITS[unit[3]] ?? unit[3]);
+  if (AR_UNITS[trimmed] && /^(kg|m³|m3|L)$/.test(trimmed)) return AR_UNITS[trimmed];
+  if (groupedOnly !== null) return toArabicDigits(groupedOnly).replace(/,/g, "\u066C").replace(/\./g, "\u066B").replace(/%/g, "\u066A");
+  return text;
+}
+
+// src/app/core/utils/pdf-locale.util.spec.ts
+var NBSP2 = "\xA0";
+describe("pdf-locale.util", () => {
+  it("spells dates day-first in each report language", () => {
+    expect(formatPdfDate("2026-12-10", "en")).toBe(`10${NBSP2}Dec${NBSP2}2026`);
+    expect(formatPdfDate("2026-09-03", "en")).toBe(`3${NBSP2}Sep${NBSP2}2026`);
+    expect(formatPdfDate("2026-12-10", "ar")).toBe(`\u0661\u0660${NBSP2}\u062F\u064A\u0633\u0645\u0628\u0631${NBSP2}\u0662\u0660\u0662\u0666`);
+  });
+  it("leaves a value that is not an ISO date alone", () => {
+    expect(formatPdfDate("", "ar")).toBe("");
+    expect(formatPdfDate("not a date", "en")).toBe("not a date");
+    expect(formatPdfDate("2026-13-01", "en")).toBe("2026-13-01");
+  });
+  it("spells durations with the language unit", () => {
+    expect(formatPdfDuration(30, "min", "en")).toBe(`30${NBSP2}min`);
+    expect(formatPdfDuration(2, "h", "en")).toBe(`2${NBSP2}h`);
+    expect(formatPdfDuration(30, "min", "ar")).toBe(`\u0663\u0660${NBSP2}\u062F\u0642\u064A\u0642\u0629`);
+    expect(formatPdfDuration(2.5, "h", "ar")).toBe(`\u0662\u066B\u0665${NBSP2}\u0633\u0627\u0639\u0629`);
+    expect(formatPdfDuration(0, "min", "ar")).toBe(`\u0660${NBSP2}\u062F\u0642\u064A\u0642\u0629`);
+  });
+  it("groups thousands in both languages without changing the value", () => {
+    expect(groupDigits("1400", "en")).toBe("1,400");
+    expect(groupDigits("282226.5", "en")).toBe("282,226.5");
+    expect(groupDigits("1047.50%", "en")).toBe("1,047.50%");
+    expect(groupDigits("-1234", "en")).toBe("-1,234");
+    expect(groupDigits("999", "en")).toBe("999");
+    expect(groupDigits("1400", "ar")).toBe("1\u066C400");
+    expect(groupDigits("RPT-I0CPG6", "en")).toBe("RPT-I0CPG6");
+    expect(localizePdfText("1400", "en")).toBe("1,400");
+    expect(localizePdfText("1400", "ar")).toBe("\u0661\u066C\u0664\u0660\u0660");
+    expect(localizePdfText("0", "en")).toBe("0");
+  });
+  it("converts whole-number strings, percentages and units in Arabic", () => {
+    expect(localizePdfText("1,050", "ar")).toBe("\u0661\u066C\u0660\u0665\u0660");
+    expect(localizePdfText("66.7%", "ar")).toBe("\u0666\u0666\u066B\u0667\u066A");
+    expect(localizePdfText("3,250 kg", "ar")).toBe(`\u0663\u066C\u0662\u0665\u0660${NBSP2}\u0643\u062C\u0645`);
+    expect(localizePdfText("2.00 m\xB3", "ar")).toBe(`\u0662\u066B\u0660\u0660${NBSP2}\u0645\xB3`);
+    expect(localizePdfText("kg", "ar")).toBe("\u0643\u062C\u0645");
+    expect(localizePdfText("L", "ar")).toBe("\u0644\u062A\u0631");
+    expect(localizePdfText("2026-12-09", "ar")).toBe("\u0660\u0669/\u0661\u0662/\u0662\u0660\u0662\u0666");
+  });
+  it("converts the digits inside a translated Arabic phrase", () => {
+    expect(localizePdfText("\u0635\u0641\u062D\u0629 12", "ar")).toBe("\u0635\u0641\u062D\u0629 \u0661\u0662");
+    expect(localizePdfText("\u0627\u0644\u0639\u064A\u0646\u0629 3", "ar")).toBe("\u0627\u0644\u0639\u064A\u0646\u0629 \u0663");
+  });
+  it("keeps names, codes and references with their own digits", () => {
+    expect(localizePdfText("Fixture Line 1", "ar")).toBe("Fixture Line 1");
+    expect(localizePdfText("RPT-HS6FRP", "ar")).toBe("RPT-HS6FRP");
+    expect(localizePdfText("\u0627\u0644\u0645\u0631\u062C\u0639: RPT-I0CPG6", "ar")).toBe("\u0627\u0644\u0645\u0631\u062C\u0639: RPT-I0CPG6");
+    expect(localizePdfText("Block 20", "ar")).toBe("Block 20");
+  });
+  it('never turns a dash for "not entered" into a number', () => {
+    expect(localizePdfText("\u2014", "ar")).toBe("\u2014");
+    expect(localizePdfText("\u2014", "en")).toBe("\u2014");
+  });
+  it("keeps zero as zero", () => {
+    expect(localizePdfText("0", "ar")).toBe("\u0660");
+    expect(localizePdfText("0", "en")).toBe("0");
+  });
+  it("is idempotent", () => {
+    const once = localizePdfText("1,050", "ar");
+    expect(localizePdfText(once, "ar")).toBe(once);
+    const date = localizePdfText("2026-12-09", "en");
+    expect(localizePdfText(date, "en")).toBe(date);
+  });
+  it("English keeps Latin digits, respells only dates and unit names", () => {
+    expect(localizePdfText("1,050", "en")).toBe("1,050");
+    expect(localizePdfText("2026-12-09", "en")).toBe("9 Dec 2026");
+    expect(localizePdfText("2 hrs", "en")).toBe("2 h");
+    expect(localizePdfText("3,250 kg", "en")).toBe("3,250 kg");
+  });
+});
+describe("Arabic thousands separator", () => {
+  it("groups Arabic-Indic digits with U+066C, never with a Latin comma and never ungrouped", () => {
+    const out = localizePdfText("3250", "ar");
+    expect(out).toBe("\u0663\u066C\u0662\u0665\u0660");
+    expect([...out].map((ch) => ch.codePointAt(0))).toEqual([1635, 1644, 1634, 1637, 1632]);
+    expect(out.includes(",")).toBeFalse();
+  });
+  it("groups a five-digit cost the same way in a table cell", () => {
+    expect(localizePdfText("1625", "ar")).toBe("\u0661\u066C\u0666\u0662\u0665");
+    expect(localizePdfText("2025", "ar")).toBe("\u0662\u066C\u0660\u0662\u0665");
+  });
+  it("keeps the Arabic decimal separator for a fraction and the percent sign", () => {
+    expect(localizePdfText("282226.5", "ar")).toBe("\u0662\u0668\u0662\u066C\u0662\u0662\u0666\u066B\u0665");
+    expect(localizePdfText("1047.50%", "ar")).toBe("\u0661\u066C\u0660\u0664\u0667\u066B\u0665\u0660\u066A");
   });
 });

@@ -75,35 +75,35 @@ import { safeCall } from '../../core/utils/safe-call.util';
               <div class="form-group">
                 <label>{{ translation.translate('quality.form.date') }} *</label>
                 <div class="date-input-wrapper">
-                  <input matInput [matDatepicker]="datePicker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')">
+                  <input matInput [matDatepicker]="datePicker" formControlName="date" class="form-control" [class.is-invalid]="isInvalid('date')" [attr.aria-label]="translation.translate('quality.form.date')">
                   <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
                   <mat-datepicker #datePicker></mat-datepicker>
                 </div>
-                <div class="invalid-feedback" *ngIf="isInvalid('date')">{{ translation.translate('quality.form.date.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('date')" role="alert">{{ translation.translate('quality.form.date.required') }}</div>
                 <div class="field-hint">{{ translation.translate('common.operatingDayHint') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('quality.form.product') }} *</label>
-                <select formControlName="productId" class="form-control" (change)="onProductChange()" [class.is-invalid]="isInvalid('productId')">
+                <select formControlName="productId" class="form-control" (change)="onProductChange()" [class.is-invalid]="isInvalid('productId')" [attr.aria-label]="translation.translate('quality.form.product')">
                   <option value="" disabled>{{ translation.translate('quality.form.product.placeholder') }}</option>
                   <option *ngFor="let product of activeProducts" [value]="product.id">{{ product.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('productId')">{{ translation.translate('quality.form.product.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('productId')" role="alert">{{ translation.translate('quality.form.product.required') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('quality.form.line') }} *</label>
-                <select formControlName="lineId" class="form-control" [class.is-invalid]="isInvalid('lineId')">
+                <select formControlName="lineId" class="form-control" [class.is-invalid]="isInvalid('lineId')" [attr.aria-label]="translation.translate('quality.form.line')">
                   <option value="" disabled>{{ translation.translate('quality.form.line.placeholder') }}</option>
                   <option *ngFor="let line of activeLines" [value]="line.id">{{ line.name }}</option>
                 </select>
-                <div class="invalid-feedback" *ngIf="isInvalid('lineId')">{{ translation.translate('quality.form.line.required') }}</div>
+                <div class="invalid-feedback" *ngIf="isInvalid('lineId')" role="alert">{{ translation.translate('quality.form.line.required') }}</div>
               </div>
 
               <div class="form-group">
                 <label>{{ translation.translate('quality.form.notes') }}</label>
-                <input type="text" formControlName="notes" class="form-control" [placeholder]="translation.translate('quality.form.notes.placeholder')">
+                <input type="text" formControlName="notes" class="form-control" [placeholder]="translation.translate('quality.form.notes.placeholder')" [attr.aria-label]="translation.translate('quality.form.notes')">
               </div>
             </div>
 
@@ -157,14 +157,14 @@ import { safeCall } from '../../core/utils/safe-call.util';
                         <input type="number" min="0.01" step="0.1" formControlName="actualHeight"
                           class="form-control sample-input"
                           [class.is-invalid]="sampleInvalid(i, 'actualHeight')">
-                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'actualHeight')">{{ translation.translate('quality.error.heightPositive') }}</div>
+                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'actualHeight')" role="alert">{{ translation.translate('quality.error.heightPositive') }}</div>
                       </td>
                       <td>
                         <input type="number" min="0.01" step="0.1" formControlName="actualWeight"
                           class="form-control sample-input"
                           [placeholder]="translation.translate('quality.unit.kg')"
                           [class.is-invalid]="sampleInvalid(i, 'actualWeight')">
-                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'actualWeight')">{{ translation.translate('quality.error.weightPositive') }}</div>
+                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'actualWeight')" role="alert">{{ translation.translate('quality.error.weightPositive') }}</div>
                       </td>
                       <td class="readonly-cell">{{ previewStandardWeight != null ? previewStandardWeight : '—' }}</td>
                       <td class="readonly-cell">{{ computedSamples[i].weightDifference ?? '—' }}</td>
@@ -172,7 +172,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
                         <input type="number" min="0.01" step="0.1" formControlName="load"
                           class="form-control sample-input"
                           [class.is-invalid]="sampleInvalid(i, 'load')">
-                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'load')">{{ translation.translate('quality.error.loadPositive') }}</div>
+                        <div class="invalid-feedback" *ngIf="sampleInvalid(i, 'load')" role="alert">{{ translation.translate('quality.error.loadPositive') }}</div>
                       </td>
                       <td class="readonly-cell">{{ previewProductArea != null ? previewProductArea : '—' }}</td>
                       <td class="readonly-cell compression-cell">{{ computedSamples[i].compression != null ? (computedSamples[i].compression | number:'1.2-2') : '—' }}</td>
@@ -210,7 +210,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
             </div>
 
             <!-- Configuration warnings (never invent Area / Standard / results) -->
-            <div class="warning-alert mt-4" *ngIf="configMessages.length > 0">
+            <div class="warning-alert mt-4" *ngIf="configMessages.length  role="alert"> 0">
               <mat-icon>warning</mat-icon>
               <div>
                 <span *ngFor="let msg of configMessages" class="config-msg">{{ msg }}</span>
