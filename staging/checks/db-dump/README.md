@@ -1,0 +1,61 @@
+# Database dump, with a check that the dump is complete
+
+The TPMS project runs on the Supabase Free plan. Its own Backups page says, in the
+dashboard's words, "Free Plan does not include project backups", and offers an upgrade to
+Pro for up to 7 days of scheduled backups. There is therefore no restore point behind the
+production database until one is taken by hand. This directory holds that one job.
+
+## Run it
+
+```
+SUPABASE_DB_URL='postgresql://postgres:PASSWORD@db.ncjdluhagxordnxroofg.supabase.co:5432/postgres' \
+  bash staging/checks/db-dump/run.sh /downloads/db-dump
+```
+
+The password is the project's database password (Supabase dashboard: Project Settings >
+Database > connection string). The script splits the URL into `PGHOST`, `PGPORT`,
+`PGUSER`, `PGPASSWORD` and `PGDATABASE`, unsets the URL, and never prints the password or
+passes it as a command-line argument. Checked: a run against a bad host prints no part of
+the password.
+
+It writes three files into the output directory:
+
+- `tpms-public-<stamp>.sql` - `pg_dump` of schema `public`, plain SQL, no owner, no
+  privileges (so it restores into any role).
+- `live-counts-<stamp>.txt` - the exact `count(*)` of every table in `public`, read from
+  the live database.
+- `tpms-public-<stamp>.sql.sha256` - so a later restore uses the file that was checked.
+
+## What it proves, and what it does not
+
+`verify-counts.mjs` reads the dump as text, counts the rows inside every
+`COPY public.<table> ...` block up to its `\.` terminator, and compares that with the live
+counts. It fails, with a non-zero exit, when a table is missing from the dump, when the row
+counts differ, when a COPY block has no terminator (a truncated dump), when the dump has no
+COPY blocks at all, and when the live count file is empty. It refuses to call a comparison
+that compared nothing a pass.
+
+It does **not** prove the dump replays. A restore drill - load the file into a throwaway
+Postgres, then compare row counts and a few known values there - is the next step, and it
+needs a server to restore into. This machine has the Postgres client tools (`pg_dump`,
+`psql`, `pg_restore`) but no `postgres` or `initdb` binary, so the drill has to run
+somewhere with a server, or against PGlite.
+
+## The control
+
+Every check here must be able to fail, and that ability has to be shown, not assumed:
+
+```
+node staging/checks/db-dump/verify-counts.mjs good.sql good-counts.txt --control
+```
+
+`--control` adds one to the first live count before comparing. It must report a mismatch
+and exit 1. If it passes, the check is not reading the counts it claims to compare, and
+that is a failure of the check itself.
+
+Executed on 11 December 2026 with synthetic files, before the first real dump: matching
+counts PASS exit 0; `--control` reported the planted mismatch and exited 1; a wrong count,
+a table missing from the dump, a truncated COPY block, a dump with no COPY blocks, and an
+empty live-count file each failed with a non-zero exit. `run.sh` without
+`SUPABASE_DB_URL` refused with exit 1, and against an unreachable host exited 2 having
+written no dump file.
