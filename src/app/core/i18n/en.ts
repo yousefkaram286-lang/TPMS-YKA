@@ -358,6 +358,7 @@ export const EN: TranslationCatalog = {
   'production.form.section.notes': 'D. Session Notes',
   'production.form.sessionNotesPlaceholder': 'Enter any overall observations or notes for this production session...',
 
+  'production.aria.removeProduct': 'Remove this product row',
   'production.summary.totalProduced': 'Total Produced',
   'production.summary.totalPresses': 'Total Presses',
   'production.summary.downtime': 'Downtime',

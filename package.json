@@ -24,7 +24,8 @@
     "check:release-config": "node security/check-release-config.cjs",
     "verify:egress:selftest": "node security/verify-egress-selftest.cjs",
     "test:release-gate": "node security/check-release-config.test.cjs",
-    "verify:runtime-config": "node security/verify-runtime-config.cjs"
+    "verify:runtime-config": "node security/verify-runtime-config.cjs",
+    "verify:i18n": "node staging/checks/i18n-check.mjs"
   },
   "private": true,
   "dependencies": {

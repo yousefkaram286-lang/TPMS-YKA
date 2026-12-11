@@ -355,6 +355,7 @@ export const AR: TranslationCatalog = {
   'production.form.section.notes': 'د. ملاحظات الجلسة',
   'production.form.sessionNotesPlaceholder': 'أدخل أي ملاحظات عامة أو ملاحظات لهذه الجلسة الإنتاجية...',
 
+  'production.aria.removeProduct': 'حذف سطر المنتج هذا',
   'production.summary.totalProduced': 'إجمالي الإنتاج',
   'production.summary.totalPresses': 'إجمالي الكبسات',
   'production.summary.downtime': 'وقت التوقف',

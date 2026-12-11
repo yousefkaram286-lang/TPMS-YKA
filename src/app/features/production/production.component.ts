@@ -180,7 +180,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
                 <!-- Actions -->
                 <div class="col-actions">
                   <button type="button" mat-icon-button color="warn" (click)="removeItem(i)" [disabled]="items.length === 1"
-                          [attr.aria-label]="'Remove product'">
+                          [attr.aria-label]="translation.translate('production.aria.removeProduct')">
                     <mat-icon>delete</mat-icon>
                   </button>
                 </div>
