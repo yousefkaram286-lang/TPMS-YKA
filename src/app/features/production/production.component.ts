@@ -225,42 +225,18 @@ import { safeCall } from '../../core/utils/safe-call.util';
               </div>
             </div>
 
-            <div class="sub-section-label">{{ translation.translate('production.form.downtimeEvents') }} <span class="sub-hint">{{ translation.translate('production.form.downtimeHint') }}</span></div>
+            <p class="sub-hint">{{translation.t('maintenance.legacy')}}</p>
+            <a *ngIf="permissions.can('maintenance:create')" [href]="maintenanceRequestHref" target="_blank" rel="noopener">{{translation.t('maintenance.newFault')}}</a>
+            <a *ngIf="!permissions.can('maintenance:create') && permissions.can('maintenance:view')" href="/maintenance" target="_blank" rel="noopener">{{translation.t('maintenance.title')}}</a>
 
-            <div formArrayName="downtimeEvents" class="line-time-list">
-              <div class="line-time-header dte-header">
-                <div class="col-dte-duration">{{ translation.translate('production.form.durationMin') }}</div>
-                <div class="col-dte-reason">{{ translation.translate('production.form.reason') }}</div>
-                <div class="col-dte-notes">{{ translation.translate('production.form.notes') }}</div>
-                <div class="col-dte-actions"></div>
+            <section *ngIf="editingSessionId && downtimeEvents.length">
+              <div class="sub-section-label">{{translation.t('production.form.downtimeEvents')}}</div>
+              <div class="line-time-row" *ngFor="let ev of downtimeEvents.controls">
+                <label>{{translation.t('production.form.durationMin')}}<input readonly class="form-control" [value]="ev.get('durationMinutes')?.value"></label>
+                <label>{{translation.t('production.form.reason')}}<input readonly class="form-control" [value]="ev.get('reason')?.value"></label>
+                <label>{{translation.t('production.form.notes')}}<input readonly class="form-control" [value]="ev.get('notes')?.value"></label>
               </div>
-
-              <div class="line-time-row dte-row" *ngFor="let ev of downtimeEvents.controls; let i = index" [formGroupName]="i">
-                <div class="col-dte-duration form-group mb-0">
-                   <input type="number" formControlName="durationMinutes" class="form-control" min="0" [class.is-invalid]="ev.get('durationMinutes')?.value < 0">
-                </div>
-                <div class="col-dte-reason form-group mb-0">
-                   <input type="text" formControlName="reason" class="form-control"
-                          [class.is-invalid]="isDowntimeReasonMissing(ev)"
-                          [placeholder]="translation.translate('production.form.reasonPlaceholder')">
-                   <div class="invalid-feedback" *ngIf="isDowntimeReasonMissing(ev)" role="alert">{{ translation.translate('production.form.downtimeReasonRequired') }}</div>
-                </div>
-                <div class="col-dte-notes form-group mb-0">
-                   <input type="text" formControlName="notes" class="form-control" [placeholder]="translation.translate('production.form.notesPlaceholder')">
-                </div>
-                <div class="col-dte-actions">
-                  <button type="button" mat-icon-button color="warn" (click)="removeDowntimeEvent(i)">
-                    <mat-icon>delete</mat-icon>
-                  </button>
-                </div>
-              </div>
-
-              <div class="products-footer" style="margin-top: var(--space-2); padding-top: var(--space-2);">
-                <button type="button" mat-button color="primary" (click)="addDowntimeEvent()">
-                  <mat-icon>add</mat-icon> {{ translation.translate('production.form.addDowntimeEvent') }}
-                </button>
-              </div>
-            </div>
+            </section>
 
             <hr class="divider">
 
@@ -1008,7 +984,7 @@ import { safeCall } from '../../core/utils/safe-call.util';
 })
 export class ProductionComponent implements OnInit {
   readonly translation = inject(TranslationService);
-  private permissions = inject(PermissionService);
+  readonly permissions = inject(PermissionService);
   readonly rights = this.permissions.rights('production');
   private fb = inject(FormBuilder);
   private dialog = inject(MatDialog);
@@ -1019,6 +995,16 @@ export class ProductionComponent implements OnInit {
   private shiftService = inject(ShiftService);
   private lineProductService = inject(LineProductService);
 
+  get maintenanceRequestHref(): string { return '/maintenance/new?'+new URLSearchParams(this.maintenanceRequestQuery).toString(); }
+  get maintenanceRequestQuery(): Record<string,string> {
+    const value=this.productionForm?.getRawValue();
+    const lineId = value?.lineId || '';
+    const date = value?.date ? toLocalCalendarString(value.date) : '';
+    const shiftId = value?.shiftId || '';
+    const saved = this.editingSessionId ? this.sessionsMap.get(this.editingSessionId) : undefined;
+    const sessionId = saved && saved.lineId === lineId && saved.shiftId === shiftId && saved.date.slice(0, 10) === date ? saved.id : '';
+    return {lineId, date, shiftId, sessionId};
+  }
   productionForm!: FormGroup;
   saving = false;
   editingSessionId: string | null = null;

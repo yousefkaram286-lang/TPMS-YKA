@@ -4,6 +4,12 @@ import { PDF_LABEL_KEYS } from '../i18n/pdf-labels';
 import { formatPdfDate, formatPdfDuration, localizePdfText } from '../utils/pdf-locale.util';
 import { Injectable, inject } from '@angular/core';
 import type { jsPDF } from 'jspdf';
+import {
+  MAINTENANCE_REPORT_SOURCE, MaintenanceReportData, hasMaintenanceReport,
+  maintenanceReportFilter, readyMaintenanceReport, maintenanceCoverage
+} from '../../features/maintenance/maintenance-report';
+import { MaintenanceFilter } from '../../features/maintenance/maintenance.model';
+import { errorKeys, partNames, repairerNames } from '../../features/maintenance/maintenance-ui';
 
 import { Production } from '../models/production.model';
 import { ProductionSession } from '../models/production-session.model';
@@ -37,6 +43,9 @@ export interface ComputedReport {
   missing: string[];
 }
 export interface ReportParams {
+  /** Appendix scope only; the original report uses its own production filters. */
+  maintenanceScope?: MaintenanceFilter;
+  maintenance?: MaintenanceReportData;
   type: ReportType;
   range: DateRange;
   productions: Production[];
@@ -220,6 +229,7 @@ export interface PdfTableVisuals {
 @Injectable({ providedIn: 'root' })
 export class ReportService {
   private readonly translation = inject(TranslationService);
+  private readonly maintenanceSource = inject(MAINTENANCE_REPORT_SOURCE, { optional: true });
   private pdf?: typeof import('jspdf')['default'];
   private pdfTable?: typeof import('jspdf-autotable')['default'];
   private exportInProgress = false;
@@ -268,7 +278,7 @@ export class ReportService {
     if (this.exportInProgress) return false;
     this.exportInProgress = true;
     try {
-      await this.generatePdf(params);
+      await this.generatePdf(await this.prepareMaintenance(params));
       return true;
     } finally {
       this.exportInProgress = false;
@@ -277,6 +287,17 @@ export class ReportService {
   // ═══════════════════════════════════════════════════════════════════════════
   // PDF GENERATION
   // ═══════════════════════════════════════════════════════════════════════════
+
+  private async prepareMaintenance(params: ReportParams): Promise<ReportParams> {
+    if (!hasMaintenanceReport(params.type) || !this.maintenanceSource) return params;
+    const filter = maintenanceReportFilter(params.range, params.maintenanceScope);
+    try {
+      const rows = await this.maintenanceSource.load(filter);
+      return { ...params, maintenance: readyMaintenanceReport(rows, filter) };
+    } catch (error) {
+      return { ...params, maintenance: { state: 'unavailable', reason: errorKeys(error)[0], filter } };
+    }
+  }
 
   private async generatePdf(p: ReportParams): Promise<void> {
     const [fonts] = await Promise.all([
@@ -319,6 +340,14 @@ export class ReportService {
       case 'efficiency': this.buildPdfComputed(doc, p); break;
     }
 
+    if (p.maintenance) {
+      this.appendMaintenance(doc, p);
+      if (p.type === 'daily') {
+        this.drawDailyFooters(doc, this.translation.t('reports.pdf.Daily_Operational_Report'));
+        for (let page = 1; page <= doc.getNumberOfPages(); page++) this.footerPages.add(page);
+      }
+    }
+
     // A page without a table (an empty report, or a section that ended on a page
     // of its own) never reached the table layer's footer hook, so it had no
     // footer or page number. Stamp every page that does not have one.
@@ -355,6 +384,26 @@ export class ReportService {
     doc.addFont(fonts.PDF_FONT_AMIRI_REGULAR_VFS, this.ARABIC_FONT, 'normal');
     doc.addFileToVFS(fonts.PDF_FONT_AMIRI_BOLD_VFS, fonts.PDF_FONT_AMIRI_BOLD_BASE64);
     doc.addFont(fonts.PDF_FONT_AMIRI_BOLD_VFS, this.ARABIC_FONT, 'bold');
+  }
+
+  private appendMaintenance(doc:jsPDF,p:ReportParams):void {
+    const data=p.maintenance!;const t=(key:string)=>this.translation.t('maintenance.'+key);
+    doc.addPage('a4','landscape');this.drawHeader(doc,t('title'));
+    const scope=data.filter;
+    const line=p.lines.find(l=>l.id===scope.lineId)?.name||scope.lineId||t('all');
+    const shift=p.shifts.find(s=>s.id===scope.shiftId)?.name||scope.shiftId||t('all');
+    let y=this.drawTable(doc,[[t('reportScope')]],[[scope.from+' - '+scope.to+' | '+t('line')+': '+line+' | '+t('shift')+': '+shift+' | '+t('session')+': '+(scope.sessionId||t('all'))],[t('separate')]],40,undefined,false,{fontSize:8,footer:false});
+    if(data.state==='unavailable'){
+      this.drawTable(doc,[[t('reportTitle')]],[[t('reportUnavailable')],[t(data.reason)]],y+5,undefined,false,{footer:false});return;
+    }
+    if(!data.rows.length){this.drawTable(doc,[[t('reportTitle')]],[[t('reportEmpty')]],y+5,undefined,false,{footer:false});return;}
+    const coverage=maintenanceCoverage(data.rows);
+    y=this.drawTable(doc,[[t('coverage')]],[[coverage.knownMinutes===null?t('unknown'):this.fmtNum(coverage.knownMinutes)],[this.translation.t('maintenance.incomplete',{count:coverage.incomplete})]],y+4,undefined,false,{footer:false});
+    const time=(value:string|null)=>value?new Date(value).toLocaleString(this.translation.isArabic()?'ar-EG':'en-GB',{timeZoneName:'short'}):t('unknown');
+    this.drawTable(doc,[[t('line')+' / '+t('productionDate')+' / '+t('shift')+' / '+t('session'),t('faultDescription')+' / '+t('faultCategory'),t('startedAt')+' / '+t('endedAt'),t('duration'),t('repairers'),t('parts'),t('status')]],
+      data.rows.map(r=>[r.lineName+'\n'+r.productionDate+'\n'+r.shiftName+'\n'+(r.sessionId||t('none')),r.faultDescription+'\n'+r.faultCategory,
+        time(r.startedAt)+'\n'+time(r.endedAt),r.repairDurationMinutes===null?t('unknown'):this.fmtNum(r.repairDurationMinutes),
+        repairerNames(r)||t('none'),partNames(r)||t('none'),t(r.status)]),y+4,undefined,false,{fontSize:7,headerFontSize:7,cellPadding:2,footer:false});
   }
 
   // ─── PDF Header ────────────────────────────────────────────────────────────
@@ -1653,7 +1702,7 @@ export class ReportService {
 
     if (!this.hasOperationalData(p)) {
       y = this.drawNoData(doc, y);
-      this.drawDailyFooters(doc, reportLabel);
+      if (!p.maintenance) this.drawDailyFooters(doc, reportLabel);
       return;
     }
 
@@ -1700,7 +1749,7 @@ export class ReportService {
       this.dailyColStyles([215, 54], [1]),
       this.dailyVisuals(7));
 
-    this.drawDailyFooters(doc, reportLabel);
+    if (!p.maintenance) this.drawDailyFooters(doc, reportLabel);
   }
 
   private buildPdfMonthly(doc: jsPDF, p: ReportParams): void {

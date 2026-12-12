@@ -28,6 +28,7 @@ export const routes: Routes = [
       { path: 'materials', component: MaterialsComponent, canActivate: [permissionGuard('materials:view')], data: { rtl: true } },
       { path: 'quality', component: QualityComponent, canActivate: [permissionGuard('quality:view')], data: { rtl: true } },
       { path: 'reports', loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent), canActivate: [permissionGuard('reports:view')], data: { rtl: true } },
+      { path: 'maintenance', loadChildren: () => import('./features/maintenance/maintenance.routes').then(m => m.MAINTENANCE_ROUTES), canActivate: [permissionGuard('maintenance:view')] },
       { path: 'profile', loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent), data: { rtl: true } },
       { path: 'users', loadComponent: () => import('./features/users/user-management.component').then(m => m.UserManagementComponent), canActivate: [permissionGuard('users:view')], data: { rtl: true, permission: 'users:view' } },
       {

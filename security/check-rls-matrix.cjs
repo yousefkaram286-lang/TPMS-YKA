@@ -33,6 +33,7 @@ const SECTION_TABLES = {
   outputRelease: ['output_releases'],
   settings: ['materials', 'lines', 'shifts', 'machines', 'products', 'product_machine_configs', 'recipes', 'unit_costs'],
   users: ['profiles'],
+  maintenance: ['maintenance_records'],
 };
 
 const WRITE_ACTIONS = ['create', 'edit', 'delete'];

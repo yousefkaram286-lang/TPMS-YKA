@@ -1,0 +1,53 @@
+<section class="panel" [attr.aria-label]="t('reportHeading')" [attr.dir]="translation.dir()">
+  <h3>{{ t('reportHeading') }}</h3>
+  <p *ngIf="loading()" role="status">{{ t('loading') }}</p>
+  <div *ngIf="error()" class="panel error" role="alert">
+    <p>{{ t('reportUnavailable') }}</p><p>{{ t(error()) }}</p>
+    <button type="button" (click)="retry()">{{ t('retry') }}</button>
+  </div>
+  <ng-container *ngIf="!loading() && !error()">
+    <div class="filter-grid" *ngIf="shifts().length">
+      <label>{{ t('shift') }}
+        <select [ngModel]="scope().shiftId || ''" (ngModelChange)="selectShift($event)" name="maintenanceReportShift">
+          <option value="">{{ t('all') }}</option>
+          <option *ngFor="let shift of shifts()" [value]="shift[0]">{{ shift[1] }}</option>
+        </select>
+      </label>
+      <label>{{ t('session') }}
+        <select [ngModel]="scope().sessionId || ''" (ngModelChange)="selectSession($event)" name="maintenanceReportSession">
+          <option value="">{{ t('all') }}</option>
+          <option *ngFor="let session of sessions()" [value]="session[0]">{{ session[1] }} · {{ session[0] }}</option>
+        </select>
+      </label>
+    </div>
+    <p *ngIf="!rows().length">{{ t('reportEmpty') }}</p>
+    <ng-container *ngIf="rows().length">
+      <p class="notice">{{ t('separate') }}</p>
+      <p>{{ t('coverage') }}<strong> · {{ coverage().knownMinutes === null ? t('unknown') : (coverage().knownMinutes | number:'1.0-2') }}</strong></p>
+      <p *ngIf="coverage().incomplete">{{ t('incomplete', {count: coverage().incomplete}) }}</p>
+      <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="t('reportHeading')">
+        <table>
+          <thead><tr>
+            <th scope="col">{{ t('productionDate') }}</th><th scope="col">{{ t('line') }}</th>
+            <th scope="col">{{ t('shift') }} / {{ t('session') }}</th><th scope="col">{{ t('faultDescription') }}</th>
+            <th scope="col">{{ t('startedAt') }}</th><th scope="col">{{ t('endedAt') }}</th>
+            <th scope="col">{{ t('duration') }}</th><th scope="col">{{ t('repairers') }}</th>
+            <th scope="col">{{ t('parts') }}</th><th scope="col">{{ t('status') }}</th>
+          </tr></thead>
+          <tbody><tr *ngFor="let r of visible()">
+            <td>{{ r.productionDate }}</td><td>{{ r.lineName }}</td>
+            <td>{{ r.shiftName }}<br>{{ r.sessionId || t('none') }}</td>
+            <td>{{ r.faultDescription }}</td><td>{{ time(r.startedAt) }}</td><td>{{ time(r.endedAt) }}</td>
+            <td>{{ r.repairDurationMinutes === null ? t('unknown') : (r.repairDurationMinutes | number:'1.0-2') }}</td>
+            <td>{{ repairers(r) || t('none') }}</td><td>{{ parts(r) || t('none') }}</td><td>{{ t(r.status) }}</td>
+          </tr></tbody>
+        </table>
+      </div>
+      <div class="pager" *ngIf="totalPages() > 1">
+        <button type="button" [disabled]="page() <= 1" (click)="page.update(decrement)">{{ t('previous') }}</button>
+        <span>{{ t('page', {page: page(), total: totalPages()}) }}</span>
+        <button type="button" [disabled]="page() >= totalPages()" (click)="page.update(increment)">{{ t('next') }}</button>
+      </div>
+    </ng-container>
+  </ng-container>
+</section>

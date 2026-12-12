@@ -39,19 +39,32 @@ export class ReadOnlyFixtureClient {
 class FixtureQuery {
   private rows: any[];
   private applied: Record<string, unknown> = {};
+  private readonly sorts: { column: string; direction: number }[] = [];
+  private page: [number, number] | undefined;
   private limitCount: number | null = null;
   constructor(private tables: Record<string, any[]>, private table: string, private delayMs: number, private failed: boolean, private writable: boolean, private persist: () => void = () => undefined) {
     this.rows = structuredClone(tables[table] ?? []);
   }
   select(): this { return this; }
   order(column: string, options?: { ascending?: boolean }): this {
-    this.rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (options?.ascending === false ? -1 : 1));
+    this.sorts.push({ column, direction: options?.ascending === false ? -1 : 1 });
     return this;
   }
-  limit(count: number): this { this.limitCount = count; this.rows = this.rows.slice(0, count); return this; }
+  limit(count: number): this { this.limitCount = count; return this; }
   /** PostgREST-style page: the app reads every row in pages, so the fixture must slice too. */
-  range(from: number, to: number): this { this.rows = this.rows.slice(from, to + 1); return this; }
+  range(from: number, to: number): this { this.page = [from, to + 1]; return this; }
   eq(column: string, value: unknown): this { this.applied[column] = value; this.rows = this.rows.filter(row => row[column] === value); return this; }
+
+  gte(column: string, value: string): this { this.rows = this.rows.filter(row => row[column] >= value); return this; }
+  lte(column: string, value: string): this { this.rows = this.rows.filter(row => row[column] <= value); return this; }
+  /** The period readers seek by date descending, then id ascending. */
+  or(expression: string): this {
+    const cursor = /^([a-z_]+)\.lt\.([^,]+),and\(\1\.eq\.\2,id\.gt\.([^)]+)\)$/.exec(expression);
+    if (!cursor) throw new Error('Unsupported synthetic query expression');
+    const [, column, date, id] = cursor;
+    this.rows = this.rows.filter(row => row[column] < date || (row[column] === date && row.id > id));
+    return this;
+  }
   is(column: string, value: unknown): this { this.rows = this.rows.filter(row => row[column] === value); return this; }
   single(): Promise<any> { return this.resolve(true); }
   maybeSingle(): Promise<any> { return this.resolve(true); }
@@ -121,8 +134,18 @@ class FixtureQuery {
   }
   private async resolve(single = false): Promise<any> {
     if (this.delayMs) await new Promise(resolve => setTimeout(resolve, this.delayMs));
-    return this.failed
-      ? { data: null, error: { message: 'Synthetic permission failure', code: '42501' } }
-      : { data: single ? this.rows[0] : this.rows, error: null };
+    if (this.failed) return { data: null, error: { message: 'Synthetic permission failure', code: '42501' } };
+    let rows = this.rows.slice().sort((a, b) => {
+      for (const { column, direction } of this.sorts) {
+        const left = a[column], right = b[column];
+        if (left != null && right != null && left !== right) return (left < right ? -1 : 1) * direction;
+        if (left == null && right != null) return 1;
+        if (left != null && right == null) return -1;
+      }
+      return 0;
+    });
+    if (this.page) rows = rows.slice(...this.page);
+    if (this.limitCount !== null) rows = rows.slice(0, this.limitCount);
+    return { data: single ? rows[0] : rows, error: null };
   }
 }
