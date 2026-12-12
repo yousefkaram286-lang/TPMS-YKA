@@ -4,7 +4,7 @@
 // The project URL is public. The publishable key is injected at build time from
 // TPMS_SUPABASE_PUBLISHABLE_KEY or at runtime through window.__TPMS_CONFIG__;
 // this file is committed with an empty key so no key sits in Git.
-export const SUPABASE_URL = 'https://ncjdluhagxordnxroofg.supabase.co';
+export const SUPABASE_URL = 'https://ugcbygophwfhdhvcfmhi.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = '';
 export const PUBLISHABLE_KEY_ENV_VAR = 'TPMS_SUPABASE_PUBLISHABLE_KEY';
 export const RUNTIME_CONFIG_GLOBAL = '__TPMS_CONFIG__';

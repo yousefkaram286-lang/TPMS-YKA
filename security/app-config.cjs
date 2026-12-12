@@ -17,7 +17,7 @@
  * service-role key must never reach the browser: src/app/core/config/app-config.ts
  * refuses one.
  */
-const SUPABASE_PROJECT_REF = 'ncjdluhagxordnxroofg';
+const SUPABASE_PROJECT_REF = 'ugcbygophwfhdhvcfmhi';
 const SUPABASE_URL = `https://${SUPABASE_PROJECT_REF}.supabase.co`;
 const SUPABASE_REALTIME_URL = `wss://${SUPABASE_PROJECT_REF}.supabase.co`;
 
