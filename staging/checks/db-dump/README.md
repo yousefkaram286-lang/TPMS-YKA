@@ -1,9 +1,14 @@
-# Database dump, with a check that the dump is complete
+# Schema-only dump, with a check that it carries the live structure
 
 The TPMS project runs on the Supabase Free plan. Its own Backups page says, in the
 dashboard's words, "Free Plan does not include project backups", and offers an upgrade to
-Pro for up to 7 days of scheduled backups. There is therefore no restore point behind the
-production database until one is taken by hand. This directory holds that one job.
+Pro for up to 7 days of scheduled backups.
+
+The authorization for this job is **schema only**: tables, columns, constraints, indexes,
+triggers, functions and RLS policies of schema `public`. No rows, no factory data, no user
+data. The script therefore has no data mode at all - there is nothing in it that could read
+a row - and it exists so the Maintenance migration can be compared against the real
+structure before anything is applied.
 
 ## Run it
 
@@ -20,11 +25,10 @@ the password.
 
 It writes three files into the output directory:
 
-- `tpms-public-<stamp>.sql` - `pg_dump` of schema `public`, plain SQL, no owner, no
-  privileges (so it restores into any role).
-- `live-counts-<stamp>.txt` - the exact `count(*)` of every table in `public`, read from
-  the live database.
-- `tpms-public-<stamp>.sql.sha256` - so a later restore uses the file that was checked.
+- `tpms-public-schema-<stamp>.sql` - `pg_dump --schema-only` of schema `public`, plain SQL,
+  no owner, no privileges.
+- `live-schema-counts-<stamp>.txt` - the catalog's own counts per object category.
+- `tpms-public-schema-<stamp>.sql.sha256` - the fingerprint of the file that was checked.
 
 ## Where the file goes, and how long it is kept
 
@@ -51,12 +55,16 @@ output that holds the result rather than only in this file.
 
 ## What it proves, and what it does not
 
-`verify-counts.mjs` reads the dump as text, counts the rows inside every
-`COPY public.<table> ...` block up to its `\.` terminator, and compares that with the live
-counts. It fails, with a non-zero exit, when a table is missing from the dump, when the row
-counts differ, when a COPY block has no terminator (a truncated dump), when the dump has no
-COPY blocks at all, and when the live count file is empty. It refuses to call a comparison
-that compared nothing a pass.
+`verify-schema.mjs` reads the dump as text and counts what it finds per category -
+`CREATE TABLE`, the columns inside those blocks, inline constraints, `ALTER TABLE ... ADD
+CONSTRAINT`, `CREATE INDEX`, `CREATE TRIGGER`, `CREATE FUNCTION`, `CREATE POLICY`, `CREATE
+SEQUENCE`, `CREATE TYPE` - and compares each with the live catalog counts. It fails, with a
+non-zero exit, when a category differs, when the dump contains no schema statements at all,
+and when the live count file is empty. It refuses to call a comparison that compared nothing
+a pass.
+
+Row counts are gone with the data mode. A schema-only dump cannot prove that rows match, and
+this check does not pretend otherwise.
 
 It does **not** prove the dump replays. A restore drill - load the file into a throwaway
 Postgres, then compare row counts and a few known values there - is the next step, and it
@@ -76,9 +84,10 @@ node staging/checks/db-dump/verify-counts.mjs good.sql good-counts.txt --control
 and exit 1. If it passes, the check is not reading the counts it claims to compare, and
 that is a failure of the check itself.
 
-Executed on 11 December 2026 with synthetic files, before the first real dump: matching
-counts PASS exit 0; `--control` reported the planted mismatch and exited 1; a wrong count,
-a table missing from the dump, a truncated COPY block, a dump with no COPY blocks, and an
-empty live-count file each failed with a non-zero exit. `run.sh` without
-`SUPABASE_DB_URL` refused with exit 1, and against an unreachable host exited 2 having
-written no dump file.
+Executed on 12 December 2026 with synthetic files, before the first real run: a matching
+pair PASS exit 0; `--control` reported the planted mismatch and exited 1; a wrong column
+count exited 1; a dump with no schema statements exited 1; `run.sh` without
+`SUPABASE_DB_URL` refused with exit 1. The first version of the verifier counted zero
+constraints because pg_dump writes primary keys inline and foreign keys as `ALTER TABLE`;
+that was a real defect in the check, found by the control run, and fixed before this text
+was written.
