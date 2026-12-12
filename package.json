@@ -5,6 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "prebuild": "node security/generate-app-config.cjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "start:isolated": "ng serve --configuration isolated --host localhost --port 4300",
