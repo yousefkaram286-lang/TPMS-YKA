@@ -38,12 +38,21 @@ const SECTION_TABLES = {
 
 const WRITE_ACTIONS = ['create', 'edit', 'delete'];
 
+const DEFERRED = path.join(ROOT, 'supabase', 'deferred-migrations');
+
+/**
+ * The applied migrations, plus the deferred ones. A deferred file is not applied
+ * to any database, but the policies it declares are still the contract the app
+ * will run under once it is, so they are checked here rather than ignored.
+ */
 function readSql() {
-  if (!fs.existsSync(MIGRATIONS)) return [];
-  return fs.readdirSync(MIGRATIONS)
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => ({ file: f, text: fs.readFileSync(path.join(MIGRATIONS, f), 'utf8') }));
+  const read = (dir) => (fs.existsSync(dir)
+    ? fs.readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .map((f) => ({ file: f, text: fs.readFileSync(path.join(dir, f), 'utf8') }))
+    : []);
+  return [...read(MIGRATIONS), ...read(DEFERRED)];
 }
 
 /** Every CREATE POLICY statement, flattened to one line for matching. */

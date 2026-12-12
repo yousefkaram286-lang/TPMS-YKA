@@ -2,9 +2,16 @@
 // Static safety contract only. This never opens a database or executes SQL.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const repo = path.resolve(__dirname, '..');
-const names = fs.readdirSync(path.join(repo, 'supabase/migrations')).filter(n => n.endsWith('_maintenance_records.sql'));
+// The file must live in the deferred folder, never in the applied one: a file in
+// supabase/migrations is what `supabase db push` would apply to production.
+const applied = path.join(repo, 'supabase/migrations');
+if (fs.existsSync(applied) && fs.readdirSync(applied).some(n => n.endsWith('_maintenance_records.sql'))) {
+  console.error('FAIL: the Maintenance migration is in supabase/migrations; move it to supabase/deferred-migrations');
+  process.exit(1);
+}
+const names = fs.readdirSync(path.join(repo, 'supabase/deferred-migrations')).filter(n => n.endsWith('_maintenance_records.sql'));
 assert.equal(names.length, 1);
-const sql = fs.readFileSync(path.join(repo, 'supabase/migrations', names[0]), 'utf8');
+const sql = fs.readFileSync(path.join(repo, 'supabase/deferred-migrations', names[0]), 'utf8');
 const statements = sql.replace(/--[^\n]*/g, '');
 const checks = {
   deferred: /DEFERRED \/ UNAPPLIED/.test(sql), transaction: /BEGIN;[\s\S]*COMMIT;/.test(statements),
