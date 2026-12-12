@@ -37,6 +37,25 @@ const arg = (name, fallback = null) => {
 };
 const flag = name => process.argv.includes('--' + name);
 
+/** Minimal RFC4180 parser for psql --csv output (quoted fields, doubled quotes). */
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c === '\r') { /* ignore */ }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
 const EXPECTED_TABLES = 15;
 const EXPECTED_POLICIES = 35;
 
@@ -89,9 +108,16 @@ if (driver === 'pglite') {
   query = async (sql, params = []) => (await db.query(sql, params)).rows;
   close = async () => db.close();
 } else {
-  const psql = (sql) => execFileSync('psql', ['--no-psqlrc', '--quiet', '--tuples-only', '--no-align', '-v', 'ON_ERROR_STOP=1', '--dbname', dbUrl, '-c', sql], { encoding: 'utf8' });
+  const psql = (sql, opts = {}) => execFileSync('psql', ['--no-psqlrc', '--quiet', '-v', 'ON_ERROR_STOP=1', '--dbname', dbUrl, ...(opts.csv ? ['--csv'] : ['--tuples-only', '--no-align']), '-c', sql], { encoding: 'utf8' });
   exec = async sql => { psql(sql); };
-  query = async sql => psql(sql).split('\n').filter(Boolean).map(line => ({ line }));
+  // Rows come back keyed by column name, the same shape the PGlite driver returns.
+  // The old version returned { line } and every caller reading row.n saw undefined.
+  query = async sql => {
+    const out = psql(sql, { csv: true });
+    const rows = parseCsv(out);
+    const header = rows.shift() || [];
+    return rows.map(cells => Object.fromEntries(header.map((h, i) => [h, cells[i]])));
+  };
   close = async () => undefined;
 }
 
