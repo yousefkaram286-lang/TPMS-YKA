@@ -16,6 +16,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { TranslationService } from '../../core/services/translation.service';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { ReportsService } from './reports.service';
+import { MaintenanceReportPanelComponent } from '../maintenance/maintenance-report-panel.component';
+import { MaintenanceFilter } from '../maintenance/maintenance.model';
+import { hasMaintenanceReport } from '../maintenance/maintenance-report';
 import {
   REPORT_KINDS,
   ReportFilters,
@@ -36,7 +39,7 @@ import { ProductService } from '../../core/services/product.service';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule, MatDatepickerModule, MatInputModule],
+  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule, MatDatepickerModule, MatInputModule, MaintenanceReportPanelComponent],
   template: `
     <div class="reports-page tpms-dir" [attr.dir]="translation.dir()">
       <div class="section-header">
@@ -150,6 +153,8 @@ import { ProductService } from '../../core/services/product.service';
           </p>
         </ng-container>
       </div>
+      <app-maintenance-report-panel *ngIf="showMaintenance()" [from]="from()" [to]="to()" [lineId]="lineId()"
+        [scope]="maintenanceScope()" (scopeChange)="maintenanceScope.set($event)" />
     </div>
   `,
   styles: [`
@@ -275,6 +280,9 @@ export class ReportsComponent implements OnInit {
     efficiency: 'efficiency',
   };
 
+  readonly maintenanceScope = signal<MaintenanceFilter>({});
+  readonly showMaintenance = computed(() => hasMaintenanceReport(this.kind()) && this.permissions.can('maintenance:view'));
+
   private filters = computed<ReportFilters>(() => ({
     from: this.from(),
     to: this.to(),
@@ -303,15 +311,17 @@ export class ReportsComponent implements OnInit {
   setFrom(value: Date | null): void {
     const iso = value ? this.dashboardService.localDateStr(value) : '';
     this.from.set(iso);
+    this.maintenanceScope.set({});
     this.load();
   }
 
   setTo(value: Date | null): void {
     const iso = value ? this.dashboardService.localDateStr(value) : '';
     this.to.set(iso);
+    this.maintenanceScope.set({});
     this.load();
   }
-  setLine(value: string): void { this.lineId.set(value); this.load(); }
+  setLine(value: string): void { this.lineId.set(value); this.maintenanceScope.set({}); this.load(); }
   setProduct(value: string): void { this.productId.set(value); this.load(); }
 
   load(): void {
@@ -372,6 +382,7 @@ export class ReportsComponent implements OnInit {
         // gets them too (IV-03). The date range alone was not the whole filter.
         instance.lineId = this.lineId();
         instance.productId = this.productId();
+        instance.maintenanceScope = { ...this.maintenanceScope(), lineId: instance.lineId };
         this.preparingExport.set(false);
       },
       error: () => {

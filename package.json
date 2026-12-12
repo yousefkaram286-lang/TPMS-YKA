@@ -26,7 +26,11 @@
     "test:release-gate": "node security/check-release-config.test.cjs",
     "verify:runtime-config": "node security/verify-runtime-config.cjs",
     "verify:i18n": "node staging/checks/i18n-check.mjs",
-    "test:node-specs": "bash staging/checks/node-specs/build-and-run.sh"
+    "test:node-specs": "bash staging/checks/node-specs/build-and-run.sh",
+    "start:maintenance": "ng serve --configuration isolated --host 127.0.0.1 --port 4300",
+    "test:maintenance": "ng test --watch=false --karma-config karma.safe.conf.cjs --include=src/app/features/maintenance/**/*.spec.ts",
+    "test:maintenance:e2e": "node security/maintenance-e2e.cjs",
+    "verify:maintenance": "node security/check-maintenance-schema.cjs"
   },
   "private": true,
   "dependencies": {

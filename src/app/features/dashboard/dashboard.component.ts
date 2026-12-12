@@ -37,6 +37,8 @@ import {
   ProductPerformanceRow, LineStatusRow, OperationalAlert,
   RecentActivity
 } from '../../core/services/dashboard.service';
+import { MaintenanceFilter } from '../maintenance/maintenance.model';
+import { hasMaintenanceReport } from '../maintenance/maintenance-report';
 import { ReportService, ReportType } from '../../core/services/report.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslationService } from '../../core/services/translation.service';
@@ -102,17 +104,42 @@ import { PermissionService } from '../../core/permissions/permission.service';
           <div *ngIf="datePreset === 'custom'" class="custom-dates">
             <div class="date-field">
               <label>{{ translation.translate('dashboard.report.from') }}</label>
-              <input type="date" [(ngModel)]="customStart" class="date-input"
+              <input type="date" [(ngModel)]="customStart" (ngModelChange)="resetMaintenanceSession()" class="date-input"
                      [attr.aria-label]="translation.translate('dashboard.report.from')">
             </div>
             <div class="date-field">
               <label>{{ translation.translate('dashboard.report.to') }}</label>
-              <input type="date" [(ngModel)]="customEnd" class="date-input"
+              <input type="date" [(ngModel)]="customEnd" (ngModelChange)="resetMaintenanceSession()" class="date-input"
                      [attr.aria-label]="translation.translate('dashboard.report.to')">
             </div>
           </div>
         </div>
 
+
+        <fieldset *ngIf="data && showMaintenanceScope">
+          <legend>{{ translation.translate('maintenance.reportScope') }}</legend>
+          <p>{{ translation.translate('maintenance.scopeHint') }}</p>
+          <p *ngIf="lineId">{{ translation.translate('maintenance.line') }} · {{ maintenanceLineName }}</p>
+          <label *ngIf="!lineId">{{ translation.translate('maintenance.line') }}
+            <select [ngModel]="maintenanceScope.lineId || ''" (ngModelChange)="maintenanceScope.lineId=$event; resetMaintenanceSession()">
+              <option value="">{{ translation.translate('maintenance.all') }}</option>
+              <option *ngFor="let line of data.lines" [value]="line.id">{{ line.name }}</option>
+            </select>
+          </label>
+          <label>{{ translation.translate('maintenance.shift') }}
+            <select [ngModel]="maintenanceScope.shiftId || ''" (ngModelChange)="maintenanceScope.shiftId=$event; resetMaintenanceSession()">
+              <option value="">{{ translation.translate('maintenance.all') }}</option>
+              <option *ngFor="let shift of data.shifts" [value]="shift.id">{{ shift.name }}</option>
+            </select>
+          </label>
+          <label>{{ translation.translate('maintenance.session') }}
+            <select [ngModel]="maintenanceScope.sessionId || ''" (ngModelChange)="maintenanceScope.sessionId=$event">
+              <option value="">{{ translation.translate('maintenance.all') }}</option>
+              <option *ngFor="let session of maintenanceSessions" [value]="session.id">{{ session.date }} · {{ session.id }}</option>
+              <option *ngIf="historicalMaintenanceSession" [value]="maintenanceScope.sessionId">{{ maintenanceScope.sessionId }}</option>
+            </select>
+          </label>
+        </fieldset>
         <div class="report-dialog__footer">
           <button mat-button (click)="close()" [disabled]="exporting" class="btn-cancel">{{ translation.translate('common.cancel') }}</button>
           <button mat-button class="btn-download" [disabled]="exporting" (click)="download()">
@@ -282,6 +309,9 @@ import { PermissionService } from '../../core/permissions/permission.service';
       }
     }
 
+    fieldset { border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+    fieldset label { display: flex; flex-direction: column; gap: 6px; margin-block: 10px; }
+    fieldset select { width: 100%; padding: 10px; min-height: 44px; font: inherit; background: var(--surface); color: var(--text-primary); }
     .report-dialog__footer {
       display: flex;
       justify-content: flex-end;
@@ -374,10 +404,32 @@ export class ReportDialogComponent {
   /** The Line and Product the Reports screen is filtered by, carried into the PDF. */
   lineId = '';
   productId = '';
+  /** The preview's fault scope, independent of existing product calculations. */
+  maintenanceScope: MaintenanceFilter = {};
+  get showMaintenanceScope(): boolean { return hasMaintenanceReport(this.reportType); }
+  get maintenanceSessions() {
+    const range = this.dashboardSvc.buildDateRange(
+      this.datePreset,
+      this.datePreset === 'custom' ? this.customStart : undefined,
+      this.datePreset === 'custom' ? this.customEnd : undefined
+    );
+    return (this.data?.sessions ?? []).filter(s => {
+      const day = s.date.slice(0, 10);
+      return day >= range.startDate && day <= range.endDate
+        && (!(this.lineId || this.maintenanceScope.lineId) || s.lineId === (this.lineId || this.maintenanceScope.lineId))
+        && (!this.maintenanceScope.shiftId || s.shiftId === this.maintenanceScope.shiftId);
+    });
+  }
+  get maintenanceLineName(): string { return this.data?.lines.find(line => line.id === this.lineId)?.name || this.lineId; }
+  get historicalMaintenanceSession(): boolean {
+    return !!this.maintenanceScope.sessionId && !this.maintenanceSessions.some(session => session.id === this.maintenanceScope.sessionId);
+  }
+  resetMaintenanceSession(): void { this.maintenanceScope.sessionId = ''; }
   reportService!: ReportService;
   dialogRef!: any;
 
   selectPreset(preset: DatePreset): void {
+    if (preset !== this.datePreset) this.resetMaintenanceSession();
     this.datePreset = preset;
   }
 
@@ -416,6 +468,7 @@ export class ReportDialogComponent {
         : undefined;
       const exported = await this.reportService.generate({
         type: this.reportType,
+        maintenanceScope: { ...this.maintenanceScope, lineId: this.lineId || this.maintenanceScope.lineId },
         range,
         productions: filtered.productions,
         sessions: filtered.sessions,

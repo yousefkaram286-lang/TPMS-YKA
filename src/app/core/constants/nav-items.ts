@@ -18,6 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
     route: '/production',
     permission: 'production:view',
   },
+  { id: 'maintenance', label: 'Maintenance', icon: 'build', route: '/maintenance', permission: 'maintenance:view' },
   {
     id: 'output-release',
     label: 'Output Release',

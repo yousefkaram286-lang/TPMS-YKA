@@ -1,0 +1,49 @@
+<main class="maintenance" [attr.dir]="translation.dir()">
+  <app-maintenance-header />
+  <h2>{{t(original?'edit':'new')}}</h2>
+  <p *ngIf="loading()" role="status">{{t('loading')}}</p>
+  <section *ngIf="errors().length" role="alert" class="error panel" tabindex="-1">
+    <ul class="errors"><li *ngFor="let key of errors()">{{t(key)}}</li></ul>
+    <button *ngIf="!loading() && (errors().includes('query') || errors().includes('setup'))" type="button" (click)="retry()">{{t('retry')}}</button>
+    <a *ngIf="original && errors().includes('conflict')" [routerLink]="['/maintenance/records',original.id]" target="_blank" rel="noopener">{{t('view')}}</a>
+  </section>
+  <form #editor="ngForm" (ngSubmit)="save()" novalidate>
+    <fieldset [disabled]="loading()||saving()||missingEditRecord">
+      <section class="panel form-grid">
+        <label>{{t('line')}} *<select name="lineId" required [(ngModel)]="draft.lineId" (ngModelChange)="contextChanged()"><option value="">{{t('select')}}</option><option *ngFor="let line of lines; trackBy: trackReference" [value]="line.id">{{line.name}}</option></select></label>
+        <label>{{t('machine')}}<select name="machineId" [(ngModel)]="draft.machineId"><option [ngValue]="null">{{t('none')}}</option><option *ngFor="let machine of machines; trackBy: trackReference" [value]="machine.id">{{machine.name}}</option></select></label>
+        <label>{{t('productionDate')}} *<input name="productionDate" type="date" required [(ngModel)]="draft.productionDate" (change)="dateChanged()"></label>
+        <label>{{t('shift')}} *<select name="shiftId" required [(ngModel)]="draft.shiftId" (ngModelChange)="contextChanged()"><option value="">{{t('select')}}</option><option *ngFor="let shift of shifts; trackBy: trackReference" [value]="shift.id">{{shift.name}}</option></select></label>
+        <label>{{t('session')}}<select name="sessionId" [(ngModel)]="draft.sessionId"><option [ngValue]="null">{{t('none')}}</option><option *ngFor="let session of sessions; trackBy: trackReference" [value]="session.id">{{session.date}} · {{session.id}}</option></select></label>
+        <label>{{t('status')}} *<select name="status" [(ngModel)]="draft.status"><option *ngFor="let status of statuses" [value]="status">{{t(status)}}</option></select></label>
+        <label class="span-full">{{t('faultDescription')}} *<textarea name="faultDescription" required maxlength="4000" [(ngModel)]="draft.faultDescription"></textarea></label>
+        <label>{{t('faultCategory')}} *<input name="faultCategory" required maxlength="120" [(ngModel)]="draft.faultCategory"></label>
+        <label>{{t('reportedAt')}} *<input name="reportedAt" type="datetime-local" required [(ngModel)]="reportedInput"></label>
+        <label>{{t('startedAt')}}<input name="startedAt" type="datetime-local" [(ngModel)]="startInput"></label>
+        <label>{{t('endedAt')}}<input name="endedAt" type="datetime-local" [(ngModel)]="endInput"></label>
+        <p class="span-full hint">{{t('timezone',{zone:zone})}}<br>{{t('duration')}}: <strong>{{duration===null?t('unknown'):(duration|number:'1.0-2')}}</strong></p>
+        <label class="span-full">{{t('diagnosis')}}<textarea name="diagnosis" maxlength="4000" [(ngModel)]="draft.diagnosis"></textarea></label>
+        <label class="span-full">{{t('correctiveAction')}}<textarea name="correctiveAction" maxlength="4000" [(ngModel)]="draft.correctiveAction"></textarea></label>
+        <label class="span-full">{{t('notes')}}<textarea name="notes" maxlength="4000" [(ngModel)]="draft.notes"></textarea></label>
+      </section>
+      <section class="panel"><h3>{{t('repairers')}}</h3>
+        <div class="entry-row" *ngFor="let repairer of draft.repairers;let i=index">
+          <label *ngIf="repairer.kind==='user'">{{t('internal')}} *<select [name]="'user'+i" [attr.name]="'user'+i" [ngModel]="userId(i)" (ngModelChange)="selectUser(i,$event)"><option value="">{{t('select')}}</option><option *ngFor="let user of users; trackBy: trackReference" [value]="user.id">{{user.displayName||user.username}}</option></select></label>
+          <label *ngIf="repairer.kind==='external'">{{t('external')}} *<input [name]="'external'+i" [attr.name]="'external'+i" maxlength="200" [(ngModel)]="repairer.name"></label>
+          <button type="button" (click)="draft.repairers.splice(i,1)">{{t('remove')}} {{i+1}}</button>
+        </div>
+        <div class="actions"><button type="button" [disabled]="draft.repairers.length>=100" (click)="addUser()">{{t('addUser')}}</button><button type="button" [disabled]="draft.repairers.length>=100" (click)="addExternal()">{{t('addExternal')}}</button></div>
+      </section>
+      <section class="panel"><h3>{{t('parts')}}</h3><p class="notice">{{t('consumptionOnly')}}</p>
+        <div class="entry-row" *ngFor="let part of draft.spareParts;let i=index">
+          <label>{{t('partName')}} *<input [name]="'part'+i" [attr.name]="'part'+i" maxlength="200" [(ngModel)]="part.name"></label>
+          <label>{{t('quantity')}} *<input [name]="'quantity'+i" [attr.name]="'quantity'+i" type="number" min="0.000000001" step="any" [(ngModel)]="part.quantity"></label>
+          <label>{{t('unit')}} *<input [name]="'unit'+i" [attr.name]="'unit'+i" maxlength="40" [(ngModel)]="part.unit"></label>
+          <button type="button" (click)="draft.spareParts.splice(i,1)">{{t('remove')}} {{i+1}}</button>
+        </div>
+        <button type="button" [disabled]="draft.spareParts.length>=100" (click)="addPart()">{{t('addPart')}}</button>
+      </section>
+      <div class="actions"><button type="submit" [disabled]="!referencesReady()">{{t(saving()?'saving':'save')}}</button><a routerLink="/maintenance/records" (click)="cancel()">{{t('cancel')}}</a></div>
+    </fieldset>
+  </form>
+</main>

@@ -19,7 +19,8 @@ export type Section =
   | 'quality'
   | 'reports'
   | 'users'
-  | 'settings';
+  | 'settings'
+  | 'maintenance';
 
 /** What a role may do inside a section. */
 export type Action = 'view' | 'create' | 'edit' | 'delete' | 'export';
@@ -35,6 +36,7 @@ export const SECTIONS: readonly Section[] = [
   'reports',
   'users',
   'settings',
+  'maintenance',
 ];
 
 export const ACTIONS: readonly Action[] = ['view', 'create', 'edit', 'delete', 'export'];
@@ -44,7 +46,8 @@ export const ALL_PERMISSIONS: readonly Permission[] = SECTIONS.flatMap((section)
   ACTIONS.map((action) => `${section}:${action}` as Permission)
 );
 
-const ADMIN_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS;
+// Maintenance has no delete operation and exports use the existing reports grant.
+const ADMIN_PERMISSIONS: readonly Permission[] = ALL_PERMISSIONS.filter(p => p !== 'maintenance:delete' && p !== 'maintenance:export');
 
 /**
  * The User role mirrors what the database allows it: SELECT on the business
@@ -63,6 +66,7 @@ const USER_PERMISSIONS: readonly Permission[] = [
   'quality:view',
   'reports:view',
   'reports:export',
+  'maintenance:view',
 ];
 
 export const ROLE_PERMISSIONS: Readonly<Record<UserRole, readonly Permission[]>> = {

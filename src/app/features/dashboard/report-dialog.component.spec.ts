@@ -182,4 +182,14 @@ describe('ReportDialogComponent export path', () => {
     const params = generate.calls.mostRecent().args[0];
     expect(params.productions.map((p: any) => p.id)).toEqual(['p1', 'p2', 'p3']);
   });
+  it('carries Maintenance shift/session without affecting the existing line and product selections', async () => {
+    const { instance, generate } = openDialog({ lineId: 'lin-2', productId: 'prd-1' });
+    instance.maintenanceScope = { shiftId: 's1', sessionId: 's2' };
+    await instance.download();
+    const params = generate.calls.mostRecent().args[0];
+    expect(params.maintenanceScope).toEqual({ lineId: 'lin-2', shiftId: 's1', sessionId: 's2' });
+    expect(params.productions.map((r: {id: string}) => r.id)).toEqual(['p2']);
+    expect(params.sessions.map((r: {id: string}) => r.id)).toEqual(['s2']);
+  });
+
 });

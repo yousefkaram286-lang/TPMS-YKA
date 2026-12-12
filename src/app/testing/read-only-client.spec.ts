@@ -61,3 +61,18 @@ describe('isolated in-memory application data', () => {
    expect(after.data.map((r: any) => r.id)).toEqual(['b']);
   });
  });
+
+describe('Isolated Maintenance session reads', () => {
+  it('applies the selected dates and the real date/id cursor order before paging', async () => {
+    const table = 'production_sessions';
+    const client = new ReadOnlyFixtureClient({ [table]: [
+      { id: 'a', date: '2026-12-08' }, { id: 'b', date: '2026-12-09' },
+      { id: 'a', date: '2026-12-10' }, { id: 'c', date: '2026-12-10' }, { id: 'a', date: '2026-12-11' }
+    ] });
+    const period = () => client.from(table).select().gte('date','2026-12-09').lte('date','2026-12-10');
+    const first = await period().order('date',{ascending:false}).order('id').range(0,0);
+    expect(first.data).toEqual([{ id: 'a', date: '2026-12-10' }]);
+    const rest = await period().or('date.lt.2026-12-10,and(date.eq.2026-12-10,id.gt.a)').order('date',{ascending:false}).order('id').range(0,9);
+    expect(rest.data).toEqual([{ id: 'c', date: '2026-12-10' }, { id: 'b', date: '2026-12-09' }]);
+  });
+});

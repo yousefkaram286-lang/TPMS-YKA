@@ -13,9 +13,10 @@ describe('permission matrix', () => {
     expect(new Set(ALL_PERMISSIONS).size).toBe(ALL_PERMISSIONS.length);
   });
 
-  it('gives the Admin role every permission', () => {
+  it('preserves all existing Admin grants and gives Maintenance only necessary operations', () => {
     for (const permission of ALL_PERMISSIONS) {
-      expect(ROLE_PERMISSIONS.Admin).toContain(permission);
+      if (permission === 'maintenance:delete' || permission === 'maintenance:export') expect(ROLE_PERMISSIONS.Admin).not.toContain(permission);
+      else expect(ROLE_PERMISSIONS.Admin).toContain(permission);
     }
   });
 

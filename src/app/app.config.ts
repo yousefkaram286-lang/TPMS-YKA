@@ -5,6 +5,7 @@ import { LOCALE_ID } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
+import { maintenanceReportProvider } from './features/maintenance/maintenance-report.provider';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { DatabaseInitService } from './core/services/database-init.service';
 import { SupabaseMasterDataSeedService } from './core/services/supabase-master-data-seed.service';
@@ -48,6 +49,7 @@ export const DATE_FORMATS = {
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    maintenanceReportProvider,
     provideNativeDateAdapter(),
     // Typed dates are read day-first by one tested function, not by the platform's
     // locale parser (IV-04).
