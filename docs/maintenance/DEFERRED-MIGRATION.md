@@ -1,6 +1,11 @@
 # Deferred Maintenance database change
 
-`supabase/migrations/20261211122855_maintenance_records.sql` is **unapplied**.
+`supabase/deferred-migrations/20261211122855_maintenance_records.sql` is **unapplied**.
+
+It lives in `supabase/deferred-migrations/` on purpose. That folder is excluded from the
+app, from `staging/bootstrap.mjs` and from `supabase db push`, so a routine push cannot
+create the Maintenance table on production. It is not listed in `staging/migration-order.txt`
+and must not be added there.
 No schema was executed, including in staging, local Postgres or PGlite.
 The existing Supabase project was inspected through metadata and read-only
 counts. Its historical Production records and master values were preserved.

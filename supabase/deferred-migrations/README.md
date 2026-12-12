@@ -7,6 +7,7 @@ preconditions are met, and recorded in the migration history like any other.
 | file | what it does | precondition |
 | --- | --- | --- |
 | `20261212_relationship_constraints.sql` | foreign keys between the operating tables and the master data, plus the mapping-table uniques and the Output Release idempotency key | the read-only audit `staging/checks/integrity-audit.mjs` reports no orphans, no invalid references and no duplicate mappings |
+| `20261211122855_maintenance_records.sql` | the Maintenance table, lookup indexes, the validation/audit trigger and the Maintenance policies (Admin insert/update, both roles read, neither deletes) | applied only on a separate local or staging database first, after an explicit authorization; the app that reads the table is published after the schema, never before |
 | `20261212_conflict_scans.sql` | the read-only queries that audit uses, kept next to the constraint so the check and the constraint cannot drift apart | none, read-only |
 
 Why deferred rather than applied: adding a foreign key to a table that already
